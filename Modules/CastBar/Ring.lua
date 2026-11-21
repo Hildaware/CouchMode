@@ -12,8 +12,6 @@ local castRing      = addon:NewModule('CastRing', 'AceEvent-3.0')
 local EditMode = addon.EditMode
 local CastUtil      = addon.CastUtil
 
-local ringHomePt    = { point = 'CENTER', x = 0, y = -150 }
-
 local MEDIA         = {
     RING         = "Interface\\AddOns\\CouchMode\\Resources\\Media\\CastRingSM.blp",
     BORDER       = "interface/azerite/azerite",
@@ -47,10 +45,6 @@ local function isEnemyTarget()
     return UnitExists("target") and UnitCanAttack("player", "target")
 end
 
-function castRing:ApplyCastBarHide()
-    CastUtil.ConfigureBlizzardCastBar(cfg().hideBlizzardCastBar)
-end
-
 -- ── Refresh ───────────────────────────────────────────────────────────────────
 function castRing:Refresh()
     if not gui.frame then return end
@@ -58,7 +52,6 @@ function castRing:Refresh()
 
     gui.frame:SetFrameStrata(c.frameStrata)
     gui.frame:SetSize(c.size, c.size)
-    gui.frame:SetMovable(false)
     gui.frame:EnableMouse(true)
 
     local holeSize = math.floor(c.size * HOLE_RATIO)
@@ -328,8 +321,7 @@ function castRing:TogglePreview()
         self.preview = true
         local cc = cfg().castColor
         gui.ringTex:SetVertexColor(cc.r, cc.g, cc.b, cc.a)
-        gui.frame:ClearAllPoints()
-        gui.frame:SetPoint(ringHomePt.point, UIParent, ringHomePt.point, ringHomePt.x, ringHomePt.y)
+        CastUtil.ApplyLayoutPosition(gui.frame, cfg())
         gui.frame:Show()
     end
 end
@@ -407,8 +399,7 @@ function castRing:OnNamePlateRemoved(_, unitToken)
     if not cfg().attachToNameplate then return end
     if not UnitIsUnit(unitToken, "target") then return end
     if not isEnemyTarget() then return end
-    gui.frame:ClearAllPoints()
-    gui.frame:SetPoint(ringHomePt.point, UIParent, ringHomePt.point, ringHomePt.x, ringHomePt.y)
+    CastUtil.ApplyLayoutPosition(gui.frame, cfg())
     gui.frame:Hide()
     local pcb = addon:GetModule('PlayerCastBar', true)
     ---@diagnostic disable-next-line: undefined-field
@@ -427,8 +418,7 @@ function castRing:OnTargetChanged()
         MoveToNameplate()
         gui.frame:Show()
     else
-        gui.frame:ClearAllPoints()
-        gui.frame:SetPoint(ringHomePt.point, UIParent, ringHomePt.point, ringHomePt.x, ringHomePt.y)
+        CastUtil.ApplyLayoutPosition(gui.frame, cfg())
         gui.frame:Hide()
         local pcb = addon:GetModule('PlayerCastBar', true)
         ---@diagnostic disable-next-line: undefined-field
@@ -446,13 +436,8 @@ function castRing:OnEnable()
         local db    = cfg()
         local frame = gui.frame
 
-        ringHomePt.x = db.xPos
-        ringHomePt.y = db.yPos
-        frame:SetPoint(ringHomePt.point, UIParent, ringHomePt.point, ringHomePt.x, ringHomePt.y)
-
         EditMode:RegisterFrame(frame, function(_, layoutName, point, x, y)
-            if not layoutName then return end
-            db.positions[layoutName] = { point = point, x = x, y = y }
+            cfg().positions[layoutName] = { point = point, x = x, y = y }
         end, { point = 'CENTER', x = db.xPos, y = db.yPos }, 'CouchMode Cast Ring')
 
         EditMode:RegisterFrameSettings(frame, {
@@ -472,13 +457,8 @@ function castRing:OnEnable()
             },
         })
 
-        EditMode:RegisterCallback('layout', function(layoutName)
-            local pos = db.positions[layoutName]
-            ringHomePt.point = pos and pos.point or 'CENTER'
-            ringHomePt.x     = pos and pos.x     or db.xPos
-            ringHomePt.y     = pos and pos.y     or db.yPos
-            frame:ClearAllPoints()
-            frame:SetPoint(ringHomePt.point, UIParent, ringHomePt.point, ringHomePt.x, ringHomePt.y)
+        EditMode:RegisterCallback('layout', function()
+            CastUtil.ApplyLayoutPosition(frame, cfg())
         end)
 
         EditMode:RegisterCallback('enter', function() frame:Show() end)
@@ -489,12 +469,11 @@ function castRing:OnEnable()
         end)
     end
 
+    CastUtil.ApplyLayoutPosition(gui.frame, cfg())
     CastUtil.RegisterCastEvents(self)
     self:RegisterEvent("NAME_PLATE_UNIT_ADDED", "OnNamePlateAdded")
     self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "OnNamePlateRemoved")
     self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnTargetChanged")
-
-    self:ApplyCastBarHide()
 
     if cfg().attachToNameplate then
         local pcb = addon:GetModule('PlayerCastBar', true)

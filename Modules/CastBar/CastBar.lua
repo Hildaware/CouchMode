@@ -23,6 +23,25 @@ local ANCHOR_POINTS = {
 local function ring() return addon:GetModule('CastRing') --[[@as CastRing]] end
 local function bar() return addon:GetModule('PlayerCastBar') --[[@as PlayerCastBar]] end
 
+local suppressedCastBars = {}
+
+local function suppressBlizzardCastBar(frame)
+    if not frame then return end
+    if not suppressedCastBars[frame] then
+        frame:HookScript('OnShow', function(self) self:Hide() end)
+        suppressedCastBars[frame] = true
+    end
+    frame:Hide()
+end
+
+function castBar:OnEnable()
+    if addon.db.profile.castRing.hideBlizzardCastBar then
+        -- The setting applies to the default player bar independently of Cast Ring.
+        suppressBlizzardCastBar(_G.PlayerCastingBarFrame)
+        suppressBlizzardCastBar(_G.CastingBarFrame)
+    end
+end
+
 function castBar:GetDefaults()
     return {
         castRing = {

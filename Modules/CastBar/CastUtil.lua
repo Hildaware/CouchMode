@@ -7,11 +7,11 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 ---@class CastUtil
 ---@field GetCastInfo      fun(isChannel: boolean): string?, integer?, integer?, integer?
 ---@field ApplyDragToMove  fun(frame: Frame, cfgFn: fun(): table)
+---@field ApplyLayoutPosition fun(frame: Frame, settings: table)
 ---@field RegisterCastEvents fun(module: AceModule)
 ---@field ResolveColor     fun(moduleCfg: table, isChannel: boolean): number, number, number, number
 ---@field GetLatency       fun(): number
 ---@field UpdateTimer      fun(fontString: FontString, endTime: number, lastText: string): string, number
----@field ConfigureBlizzardCastBar fun(shouldHide: boolean)
 addon.CastUtil = {}
 local CastUtil = addon.CastUtil
 
@@ -40,6 +40,18 @@ function CastUtil.ApplyDragToMove(frame, cfgFn)
         f:ClearAllPoints()
         f:SetPoint("CENTER", UIParent, "CENTER", cfgFn().xPos, cfgFn().yPos)
     end)
+end
+
+function CastUtil.ApplyLayoutPosition(frame, settings)
+    local layoutName = addon.EditMode:GetActiveLayoutName()
+    local position = layoutName and settings.positions[layoutName]
+
+    frame:ClearAllPoints()
+    if position then
+        frame:SetPoint(position.point, UIParent, position.point, position.x, position.y)
+    else
+        frame:SetPoint('CENTER', UIParent, 'CENTER', settings.xPos, settings.yPos)
+    end
 end
 
 --- Registers the nine player spellcast/channel events on an AceEvent module.
@@ -96,32 +108,4 @@ function CastUtil.UpdateTimer(fontString, endTime, lastText)
         lastText = newText
     end
     return lastText, remaining
-end
-
-local castBarHooked = false
-local hidingCastBar = false
-
---- Configures whether the default Blizzard CastingBarFrame should be hidden.
-function CastUtil.ConfigureBlizzardCastBar(shouldHide)
-    hidingCastBar = shouldHide
-
-    if not castBarHooked and CastingBarFrame then
-        castBarHooked = true
-        CastingBarFrame:HookScript("OnShow", function(self)
-            if hidingCastBar then self:Hide() end
-        end)
-    end
-
-    if shouldHide and CastingBarFrame then CastingBarFrame:Hide() end
-
-    -- Note: We do not destructively hook PlayerCastingBarFrame.RegisterEvent here
-    -- to allow for re-enabling without a reload, relying on the OnShow hook above.
-    -- However, if aggressive hiding is needed (like in CastRing originally),
-    -- we can add that specific logic back if the OnShow hook isn't sufficient for some UI setups.
-    if shouldHide and PlayerCastingBarFrame then
-        PlayerCastingBarFrame:Hide()
-        -- Aggressive disable from original CastRing code:
-        PlayerCastingBarFrame.RegisterEvent = function() end
-        PlayerCastingBarFrame:UnregisterAllEvents()
-    end
 end

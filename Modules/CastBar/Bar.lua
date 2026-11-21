@@ -15,8 +15,6 @@ local EditMode = addon.EditMode
 ---@type CastUtil
 local CastUtil = addon.CastUtil
 
-local barHomePt = { point = 'CENTER', x = 0, y = -200 }
-
 local MEDIA = {
     TEXTURE = 'interface/hud/uiwowlabsactionbar',
     BAR_ATLAS = 'plunderstorm-stormbar-fill',
@@ -157,7 +155,6 @@ function castBar:Refresh()
 
     gui.frame:SetFrameStrata(c.frameStrata or 'MEDIUM')
     gui.frame:SetSize(c.width, c.height)
-    gui.frame:SetMovable(false)
     gui.frame:EnableMouse(true)
 
     if gui.iconFrame then
@@ -378,8 +375,6 @@ function castBar:StartCastInternal(isChannel)
     end
     gui.spellName:SetText(name)
 
-    gui.frame:ClearAllPoints()
-    gui.frame:SetPoint("CENTER", UIParent, "CENTER", c.xPos, c.yPos)
     gui.frame:Show()
 end
 
@@ -468,8 +463,6 @@ function castBar:TogglePreview()
         gui.rightBar.spark:SetVertexColor(cc.r, cc.g, cc.b, cc.a)
         gui.leftBar.bar:SetWidth(0.6 * gui.barFullWidth)
         gui.rightBar.bar:SetWidth(0.6 * gui.barFullWidth)
-        gui.frame:ClearAllPoints()
-        gui.frame:SetPoint(barHomePt.point, UIParent, barHomePt.point, barHomePt.x, barHomePt.y)
         gui.frame:Show()
     end
 end
@@ -532,13 +525,8 @@ function castBar:OnEnable()
         local db = cfg()
         local frame = gui.frame
 
-        barHomePt.x = db.xPos
-        barHomePt.y = db.yPos
-        frame:SetPoint(barHomePt.point, UIParent, barHomePt.point, barHomePt.x, barHomePt.y)
-
         EditMode:RegisterFrame(frame, function(_, layoutName, point, x, y)
-            if not layoutName then return end
-            db.positions[layoutName] = { point = point, x = x, y = y }
+            cfg().positions[layoutName] = { point = point, x = x, y = y }
         end, { point = 'CENTER', x = db.xPos, y = db.yPos }, 'CouchMode Cast Bar')
 
         EditMode:RegisterFrameSettings(frame, {
@@ -572,13 +560,8 @@ function castBar:OnEnable()
             },
         })
 
-        EditMode:RegisterCallback('layout', function(layoutName)
-            local pos = db.positions[layoutName]
-            barHomePt.point = pos and pos.point or 'CENTER'
-            barHomePt.x = pos and pos.x or db.xPos
-            barHomePt.y = pos and pos.y or db.yPos
-            frame:ClearAllPoints()
-            frame:SetPoint(barHomePt.point, UIParent, barHomePt.point, barHomePt.x, barHomePt.y)
+        EditMode:RegisterCallback('layout', function()
+            CastUtil.ApplyLayoutPosition(frame, cfg())
         end)
 
         EditMode:RegisterCallback('enter', function() frame:Show() end)
@@ -589,6 +572,7 @@ function castBar:OnEnable()
         end)
     end
 
+    CastUtil.ApplyLayoutPosition(gui.frame, cfg())
     CastUtil.RegisterCastEvents(self)
 
     if not self.castRingMode or cfg().alwaysShow then
