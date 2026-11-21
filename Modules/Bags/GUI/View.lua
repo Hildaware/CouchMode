@@ -36,10 +36,41 @@ local function HasNativeGamepadNavigation()
 end
 
 local ITEM_BUTTON_CONTEXT = 'ButtonContext_ContainerFrameItemButton'
+local ITEM_MENU_ROW_HEIGHT = 24
+local ITEM_MENU_ROW_GAP = 2
+local ITEM_MENU_PADDING = 6
+local ITEM_MENU_LABEL_INSET = 10
 
 local function CurrentItemButton()
     local button = _G.SmartNavigation and SmartNavigation:GetCurrentButton()
     if button and button.buttonContext == ITEM_BUTTON_CONTEXT and button.hasItem then return button end
+end
+
+local function GetSplittableItemInfo(button)
+    if not button then return end
+    local info = C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
+    if info and not info.isLocked and info.stackCount > 1 then return info end
+end
+
+local function SplitItemStack(button)
+    local info = GetSplittableItemInfo(button)
+    if not info then return end
+    button.SplitStack = function(target, count)
+        C_Container.SplitContainerItem(target:GetBagID(), target:GetID(), count)
+    end
+    GamepadMode.FrameControlsManager:SuspendFrameWithFooter()
+    StackSplitFrame:OpenStackSplitFrame(info.stackCount, button, 'BOTTOMRIGHT', 'TOPRIGHT')
+    ShowUIPanel(StackSplitFrame)
+end
+
+local function GetItemGUID(button)
+    local location = ItemLocation:CreateFromBagAndSlot(button:GetBagID(), button:GetID())
+    if C_Item.DoesItemExist(location) then return C_Item.GetItemGUID(location) end
+end
+
+local function ConfirmDestroyItem(button)
+    local guid = button and GetItemGUID(button)
+    if guid then C_Item.ConfirmDeleteItem(guid) end
 end
 
 local function IsItemUseBlocked()
@@ -134,43 +165,22 @@ function view.proto:SetupNativeGamepadFooter()
     equip:AddButtonContext(ITEM_BUTTON_CONTEXT)
     equip:AddCondition(IsEquipItemActionValid)
 
-    local more = GamepadSharedUtility.CreateMoreActionsPromptedBinding(GAMEPAD_FACE_TOP)
-    more:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
-    more:AddButtonContext(ITEM_BUTTON_CONTEXT)
-    more:AddCondition(CurrentItemButton)
-    more:AddMoreActionsEntry(CONTEXT_ACTION_LABEL_SPLIT_ITEM_STACK, function()
-        local button = CurrentItemButton()
-        local info = button and C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
-        if info and not info.isLocked and info.stackCount > 1 then
-            button.SplitStack = function(target, count) C_Container.SplitContainerItem(target:GetBagID(), target:GetID(), count) end
-            GamepadMode.FrameControlsManager:SuspendFrameWithFooter()
-            StackSplitFrame:OpenStackSplitFrame(info.stackCount, button, 'BOTTOMRIGHT', 'TOPRIGHT')
-            ShowUIPanel(StackSplitFrame)
-        end
-    end, function(button)
-        local info = button and C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
-        return info and not info.isLocked and info.stackCount > 1
-    end)
-    more:AddMoreActionsEntry(CONTEXT_ACTION_LABEL_DESTROY_ITEM, function()
-        local button = CurrentItemButton()
-        local item = button and Item:CreateFromBagAndSlot(button:GetBagID(), button:GetID())
-        if item then C_Item.ConfirmDeleteItem(item:GetItemGUID()) end
-    end)
-
     local footer = GamepadSharedUtility.CreatePromptedBindingFooter(self.widget, 'CouchModeBagsFooter')
     footer:AddPromptedBinding(select)
     footer:AddPromptedBinding(use)
     footer:AddPromptedBinding(equip)
+    local more
     if isolated then
-        self.nativeMoreActions = more
-        local morePrompt = GamepadSharedUtility.CreatePromptedBinding(GAMEPAD_FACE_TOP, nil, CONTEXT_ACTION_LABEL_MORE_ACTIONS)
-        morePrompt:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
-        morePrompt:AddButtonContext(ITEM_BUTTON_CONTEXT)
-        morePrompt:AddCondition(CurrentItemButton)
-        footer:AddPromptedBinding(morePrompt)
+        more = GamepadSharedUtility.CreatePromptedBinding(GAMEPAD_FACE_TOP, nil, CONTEXT_ACTION_LABEL_MORE_ACTIONS)
     else
-        footer:AddPromptedBinding(more)
+        more = GamepadSharedUtility.CreateMoreActionsPromptedBinding(GAMEPAD_FACE_TOP)
+        more:AddMoreActionsEntry(CONTEXT_ACTION_LABEL_SPLIT_ITEM_STACK, SplitItemStack, GetSplittableItemInfo)
+        more:AddMoreActionsEntry(CONTEXT_ACTION_LABEL_DESTROY_ITEM, ConfirmDestroyItem)
     end
+    more:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
+    more:AddButtonContext(ITEM_BUTTON_CONTEXT)
+    more:AddCondition(CurrentItemButton)
+    footer:AddPromptedBinding(more)
     -- Some Forever builds omit this prompt-only helper; the manager still
     -- handles frame navigation without these trigger-button hints.
     if footer.AddStandardFrameControlManagerBindings then
@@ -184,6 +194,138 @@ function view.proto:SetupNativeGamepadFooter()
     self.gamepadFooter = footer
 end
 
+function view.proto:CreateNativeItemMenu()
+    local menu = CreateFrame('Frame', nil, UIParent, 'BackdropTemplate')
+    menu:SetBackdrop({
+        bgFile = 'Interface\\Buttons\\WHITE8X8',
+        edgeFile = 'Interface\\Buttons\\WHITE8X8',
+        edgeSize = 1,
+    })
+    menu:SetBackdropColor(0.055, 0.048, 0.042, 0.98)
+    menu:SetBackdropBorderColor(0.48, 0.38, 0.24, 1)
+    menu:SetFrameStrata('DIALOG')
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    menu:Hide()
+
+    local function CreateAction(label, action)
+        local button = CreateFrame('Button', nil, menu)
+        button:SetHeight(ITEM_MENU_ROW_HEIGHT)
+
+        local text = button:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+        text:SetPoint('LEFT', ITEM_MENU_LABEL_INSET, 0)
+        text:SetPoint('RIGHT', -ITEM_MENU_LABEL_INSET, 0)
+        text:SetJustifyH('LEFT')
+        text:SetWordWrap(false)
+        button:SetFontString(text)
+        button:SetText(label)
+
+        local highlight = button:CreateTexture(nil, 'HIGHLIGHT')
+        highlight:SetAllPoints()
+        highlight:SetColorTexture(1, 1, 1, 1)
+        highlight:SetGradient('HORIZONTAL', CreateColor(0.95, 0.66, 0.27, 0.26), CreateColor(0.95, 0.66, 0.27, 0.06))
+        button:SetHighlightTexture(highlight, 'ADD')
+
+        button:SetScript('OnClick', function()
+            local itemButton, guid = menu.itemButton, menu.itemGUID
+            self:CloseNativeItemMenu()
+            if itemButton and itemButton:IsVisible() and not InCombatLockdown()
+                and self:IsNativeGamepadFocused() and GetItemGUID(itemButton) == guid then
+                action(itemButton)
+            end
+        end)
+        return button
+    end
+
+    menu.split = CreateAction(CONTEXT_ACTION_LABEL_SPLIT_ITEM_STACK, SplitItemStack)
+    menu.destroy = CreateAction(CONTEXT_ACTION_LABEL_DESTROY_ITEM, ConfirmDestroyItem)
+    menu.destroy:GetFontString():SetTextColor(1, 0.72, 0.59)
+    menu.split:SetPoint('TOPLEFT', ITEM_MENU_PADDING, -ITEM_MENU_PADDING)
+    menu.split:SetPoint('TOPRIGHT', -ITEM_MENU_PADDING, -ITEM_MENU_PADDING)
+    menu.destroy:SetPoint('BOTTOMLEFT', ITEM_MENU_PADDING, ITEM_MENU_PADDING)
+    menu.destroy:SetPoint('BOTTOMRIGHT', -ITEM_MENU_PADDING, ITEM_MENU_PADDING)
+    local labelWidth = math.max(
+        menu.split:GetFontString():GetUnboundedStringWidth(),
+        menu.destroy:GetFontString():GetUnboundedStringWidth()
+    )
+    menu:SetWidth(math.max(160, math.ceil(labelWidth) + 2 * (ITEM_MENU_PADDING + ITEM_MENU_LABEL_INSET)))
+
+    menu.SmartNavigationCloseHandler = function()
+        self:CloseNativeItemMenu()
+        return true
+    end
+    menu:SetScript('OnEvent', function(frame, event, button)
+        if event == 'GLOBAL_MOUSE_DOWN' then
+            if button ~= 'LeftButton' and button ~= 'RightButton' then return end
+            if frame:IsMouseOver() then return end
+        end
+        self:CloseNativeItemMenu()
+    end)
+
+    local footer = GamepadSharedUtility.CreatePromptedBindingFooter(menu, 'CouchModeBagsItemMenuFooter')
+    footer:AddStandardSelectPrompt()
+    footer:AddStandardBackPrompt(FRAME_ACTION_CLOSE)
+    footer:Finalize()
+    menu.footer = footer
+    self.nativeItemMenu = menu
+    return menu
+end
+
+function view.proto:OpenNativeItemMenu(button)
+    local x = button:GetCenter()
+    if not x then return end
+    local guid = GetItemGUID(button)
+    if not guid then return end
+    local menu = self.nativeItemMenu or self:CreateNativeItemMenu()
+    menu.itemButton, menu.itemGUID = button, guid
+
+    local canSplit = GetSplittableItemInfo(button) ~= nil
+    menu.split:SetShown(canSplit)
+    local rowsHeight = canSplit and 2 * ITEM_MENU_ROW_HEIGHT + ITEM_MENU_ROW_GAP or ITEM_MENU_ROW_HEIGHT
+    menu:SetHeight(rowsHeight + 2 * ITEM_MENU_PADDING)
+    menu:ClearAllPoints()
+    if x > UIParent:GetWidth() / 2 then
+        menu:SetPoint('TOPRIGHT', button, 'TOPLEFT', -4, 0)
+    else
+        menu:SetPoint('TOPLEFT', button, 'TOPRIGHT', 4, 0)
+    end
+
+    -- Keep the bag registered with the frame controls manager while Smart
+    -- Navigation visits the popup. MenuProxy would register a second panel and
+    -- run the shared menu focus and binding teardown on dismissal.
+    menu:Show()
+    SmartNavigation:HandlePanelOpen(menu)
+    if SmartNavigation:GetActiveFrame() ~= menu then
+        self:CloseNativeItemMenu()
+        return
+    end
+    SmartNavigation:SetTargetButtonForFrame(menu, canSplit and menu.split or menu.destroy)
+    addon.Utils.RegisterEventIfValid(menu, 'GLOBAL_MOUSE_DOWN')
+    addon.Utils.RegisterEventIfValid(menu, 'INPUT_DEVICE_INTERFACE_TRANSITION')
+    menu:RegisterEvent('PLAYER_REGEN_DISABLED')
+    self:RefreshNativeGamepadFocus()
+    menu.footer:ShowAndActivateBindings()
+    menu.footer.inputLegend:SetClampedToScreen(true)
+    PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+end
+
+function view.proto:CloseNativeItemMenu()
+    local menu = self.nativeItemMenu
+    if not menu or not menu:IsShown() then return end
+    menu:UnregisterAllEvents()
+    menu.footer:HideAndDeactivateBindings()
+    -- Move the active cursor back before the popup's native OnHide hook
+    -- removes its panel info and hides Smart Navigation for an active panel.
+    if InCombatLockdown() then
+        self.nativeItemMenuNeedsCleanup = true
+    elseif self:IsNativeGamepadFocused() and SmartNavigation:GetActiveFrame() == menu then
+        SmartNavigation:HandlePanelOpen(self.widget)
+    end
+    menu:Hide()
+    menu.itemButton, menu.itemGUID = nil, nil
+    self:RefreshNativeGamepadFocus()
+end
+
 function view.proto:SetupNativeActionBindings()
     if self.nativeActionOwner or InCombatLockdown() then return end
     local name = self.widget:GetName() .. 'ActionBindings'
@@ -195,7 +337,14 @@ function view.proto:SetupNativeActionBindings()
     ]])
     RegisterStateDriver(owner, 'combat', '[combat] combat; peace')
     owner:RegisterEvent('PLAYER_REGEN_ENABLED')
-    owner:SetScript('OnEvent', function() self:RefreshNativeActionBindings() end)
+    owner:SetScript('OnEvent', function()
+        if self.nativeItemMenuNeedsCleanup then
+            self.nativeItemMenuNeedsCleanup = nil
+            if self:IsNativeGamepadFocused() then SmartNavigation:HandlePanelOpen(self.widget) end
+            SmartNavigation:HandlePanelClose(self.nativeItemMenu)
+        end
+        self:RefreshNativeActionBindings()
+    end)
 
     local use = CreateFrame('Button', name .. 'Use', owner)
     use:RegisterForClicks('AnyDown')
@@ -206,10 +355,11 @@ function view.proto:SetupNativeActionBindings()
         end
     end)
     local more = CreateFrame('Button', name .. 'More', owner)
-    more:RegisterForClicks('AnyDown', 'AnyUp')
-    more:SetScript('OnClick', function(_, _, down)
+    more:RegisterForClicks('AnyDown')
+    more:SetScript('OnClick', function()
         if not self:IsNativeGamepadFocused() or InCombatLockdown() then return end
-        if CurrentItemButton() then self.nativeMoreActions:TriggerBinding(1, down) end
+        local button = CurrentItemButton()
+        if button and button:IsVisible() then self:OpenNativeItemMenu(button) end
     end)
     self.nativeActionOwner = owner
     self.nativeUseButton = use
@@ -224,8 +374,8 @@ end
 
 function view.proto:RefreshNativeActionBindings()
     if not addon.Utils.IsFlavor('forever') or InCombatLockdown() then return end
-    local focused = self:IsNativeGamepadFocused()
-    if focused and self.nativeMoreActions then self:SetupNativeActionBindings() end
+    local focused = self:IsNativeGamepadFocused() and not (self.nativeItemMenu and self.nativeItemMenu:IsShown())
+    if focused and self.gamepadFooter then self:SetupNativeActionBindings() end
     local owner = self.nativeActionOwner
     if not owner then return end
     ClearOverrideBindings(owner)
@@ -261,6 +411,7 @@ function view.proto:SetupGamepadNavigation()
             _G.ConsolePortInputHandler:Release(frame)
         end
         EventRegistry:UnregisterCallback('Gamepad.RefreshFrameFocus', self)
+        self:CloseNativeItemMenu()
         if self.gamepadFooter then
             securecallfunction(self.gamepadFooter.HideAndDeactivateBindings, self.gamepadFooter)
         end
@@ -282,8 +433,15 @@ function view.proto:RefreshNativeGamepadFocus()
     -- FrameControlsManager invokes a frame's FocusGamepad and UnfocusGamepad
     -- methods directly, then continues into protected binding updates. Keep
     -- addon callbacks behind EventRegistry's secure callback boundary instead.
-    local manager = GamepadMode.FrameControlsManager
-    local isFocused = manager.isUIFocused and manager:GetActiveFrame() == self.widget
+    local isFocused = self:IsNativeGamepadFocused()
+    local menu = self.nativeItemMenu
+    if menu and menu:IsShown() then
+        if not isFocused or SmartNavigation:GetActiveFrame() ~= menu then
+            self:CloseNativeItemMenu()
+            return
+        end
+        isFocused = false
+    end
 
     if isFocused then
         self:SetupNativeGamepadFooter()
