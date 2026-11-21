@@ -48,6 +48,14 @@ local function nativeGamepadEnabled()
         and InputUtil.IsGamepadUIEnabled()
 end
 
+local function isCharacterRadialAction()
+    local radial = _G.GamepadRadial
+    if not radial or not radial:IsShown() or not radial.SegmentList or not radial.segmentOptions then return false end
+
+    local segment = radial.SegmentList[radial.currentIndex]
+    return segment and segment.handler and segment.handler == radial.segmentOptions.character
+end
+
 function bags:OnInitialize()
     bags.status = {
         backpackShouldOpen = false,
@@ -145,6 +153,10 @@ function bags:OnNativeBagToggle()
         self:ToggleAllBags()
         return
     end
+
+    -- Character opens the native backpack before toggling the paper doll.
+    -- Leave that action to Blizzard so it does not switch focus to our bags.
+    if isCharacterRadialAction() then return end
 
     -- The radial calls ToggleBackpack_Combined directly; the regular toggle
     -- functions also call it. Coalesce their post-hooks and let the radial
