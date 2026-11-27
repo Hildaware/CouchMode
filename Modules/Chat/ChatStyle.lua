@@ -70,12 +70,12 @@ end
 ---@param feed table?
 ---@return boolean hasIcon  whether an icon was drawn
 function chat:StyleIdentity(g, msg, feed)
-    local name = msg.sender or (msg.category == 'SYSTEM' and 'System') or msg.type or ''
-    self:SetTextPlain(g.name, name)
+    local name = msg.sender or msg.secretSender or (msg.category == 'SYSTEM' and 'System') or msg.type or ''
     local nameFont = feed and feed.fonts and feed.fonts.name
     local channelFont = feed and feed.fonts and feed.fonts.channel
     g.name:SetFont(nameFont and nameFont.face or addon.Media.ResolveFont(db().nameFontFace),
         nameFont and nameFont.size or db().nameFontSize, 'OUTLINE')
+    self:SetTextPlain(g.name, name)
 
     local identity
     if msg.guid and not isSecret(msg.guid) then

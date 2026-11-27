@@ -15,6 +15,7 @@ local addonName, addon = ...
 local addon = addon or LibStub('AceAddon-3.0'):GetAddon(addonName)
 
 local M = {}
+local isSecret = addon.Utils.IsSecretValue
 
 --#region ── Geometry ──────────────────────────────────────────────────────────
 
@@ -25,6 +26,7 @@ local ICON_TOP_PAD = 8
 local NAME_GAP     = 2
 local MSG_TOP_GAP  = 6
 local LINE_GAP     = 2
+local SECRET_MESSAGE_LINES = 4
 local RIGHT_FADE_SPACE = 32 -- leave room inside the viewport for the longer right fade
 
 -- Portrait decoration borrowed from the overhead Chat Bubbles widget.
@@ -162,11 +164,13 @@ function M.CreateGroup(parent)
     g.identityMenu = identityMenu
 
     g:SetScript('OnHyperlinkClick', function(_, link, text, button)
+        if isSecret(link) or isSecret(text) then return end
         if getLinkType(link) == 'couchmodelanguage' then return end
         if SetItemRef then SetItemRef(link, text, button, g) end
     end)
 
     g:SetScript('OnHyperlinkEnter', function(_, link)
+        if isSecret(link) then return end
         if getLinkType(link) == 'couchmodelanguage' then
             local index = tonumber(link:match('^couchmodelanguage:(%d+)$'))
             local msg = index and g.groupData and g.groupData.messages[index]
@@ -201,22 +205,17 @@ end
 ---@param g Frame
 function M.ResetGroup(g)
     g:Hide()
-    local chat = addon and addon.Chat
+    local chat = addon.Chat
     for i = 1, #g.lines do
         local line = g.lines[i]
-        if chat then chat:CancelReveal(line) end
+        chat:SetTextPlain(line, '')
         line._revealedText = nil
         line:Hide()
-        line:SetText('')
         line:ClearAllPoints()
         line:SetAlpha(1)
     end
-    if chat then
-        chat:CancelReveal(g.name)
-        chat:CancelReveal(g.channel)
-        chat:CancelTextFade(g.name)
-        chat:CancelTextFade(g.channel)
-    end
+    chat:CancelTextFade(g.name)
+    chat:CancelTextFade(g.channel)
     g.name._revealedText = nil
     g.channel._revealedText = nil
     g.name._fadedText = nil
@@ -231,8 +230,8 @@ function M.ResetGroup(g)
     g.icon:SetAlpha(1)
     g.iconBorder:SetAlpha(1)
     g.spec:SetAlpha(1)
-    g.name:SetText('')
-    g.channel:SetText('')
+    chat:SetTextPlain(g.name, '')
+    chat:SetTextPlain(g.channel, '')
     g:ClearAllPoints()
     g._wasLaidOut = false
     g._displayed = nil
@@ -298,8 +297,9 @@ end
 ---@param animate boolean
 local function applyText(fs, text, animate)
     local chat = addon.Chat
-    chat:SetTextPlain(fs, text)
-    if animate then
+    if fs._secretText then
+        fs._revealedText = nil
+    elseif animate then
         chat:Reveal(fs, text)
     else
         fs._revealedText = text or ''
@@ -315,7 +315,7 @@ local function applyHeader(fs, animate)
         chat:FadeInText(fs)
     else
         chat:CancelTextFade(fs)
-        fs._fadedText = fs:GetText() or ''
+        fs._fadedText = not fs._secretText and (fs:GetText() or '') or nil
         fs:SetAlpha(1)
     end
 end
@@ -339,10 +339,16 @@ end
 -- Measure the complete text before reveal starts; restricted text uses its
 -- available column width rather than inspecting secret measurements.
 local function textWidth(fs, limit)
-    if addon.Utils.IsSecretValue(fs:GetText()) then return limit end
+    if fs._secretText then return limit end
     local width = fs:GetStringWidth()
-    if addon.Utils.IsSecretValue(width) or type(width) ~= 'number' then return limit end
+    if isSecret(width) or type(width) ~= 'number' then return limit end
     return math.min(math.max(width, 0), limit)
+end
+
+local function headerHeight(fs, fontSize)
+    local height = fs:GetHeight()
+    if isSecret(height) then return fontSize end
+    return math.max(height or 0, fontSize)
 end
 
 --- Renders one group widget and returns its height.
@@ -397,26 +403,28 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         -- groups are rendered and is stable for both new and pooled widgets.
         local headerWidth = math.max(feed.width - PADDING * 2 - RIGHT_FADE_SPACE - headerX - 4, 1)
         if compactMode then
-            local measuredNameWidth = g.name:GetStringWidth() or 0
-            local nameWidth = measuredNameWidth > 0
-                and math.min(measuredNameWidth, headerWidth * 0.6)
-                or (headerWidth * 0.4)
+            local measuredNameWidth = g.name._secretText and 0 or textWidth(g.name, headerWidth * 0.6)
+            local nameWidth = measuredNameWidth > 0 and measuredNameWidth or (headerWidth * 0.4)
             local channelWidth = math.max(headerWidth - nameWidth - NAME_GAP, 1)
-            g.name:SetWidth(showsChannel and math.max(nameWidth, 1) or headerWidth)
+            nameWidth = showsChannel and math.max(nameWidth, 1) or headerWidth
+            g.name:SetWidth(nameWidth)
             g.name:SetPoint('TOPLEFT', g, 'TOPLEFT', headerX, -channelTop)
             g.channel:SetWidth(channelWidth)
             g.channel:SetPoint('LEFT', g.name, 'RIGHT', NAME_GAP, 0)
-            channelH = math.max(g.channel:GetHeight() or 0, feed.fonts.channel.size)
-            nameH = math.max(g.name:GetHeight() or 0, feed.fonts.name.size)
+            channelH = headerHeight(g.channel, feed.fonts.channel.size)
+            nameH = headerHeight(g.name, feed.fonts.name.size)
+            if showsChannel then
+                headerRight = headerX + nameWidth + NAME_GAP + textWidth(g.channel, channelWidth)
+            end
         else
             g.channel:SetWidth(headerWidth)
             g.channel:SetPoint('TOPLEFT', g, 'TOPLEFT', headerX, -channelTop)
             if showsChannel then
-                channelH = math.max(g.channel:GetHeight() or 0, feed.fonts.channel.size)
+                channelH = headerHeight(g.channel, feed.fonts.channel.size)
             end
             g.name:SetWidth(headerWidth)
             g.name:SetPoint('TOPLEFT', g, 'TOPLEFT', headerX, -(channelTop + channelH + NAME_GAP))
-            nameH = math.max(g.name:GetHeight() or 0, feed.fonts.name.size)
+            nameH = headerHeight(g.name, feed.fonts.name.size)
         end
 
         local textBottom
@@ -428,10 +436,7 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         local iconBottom = top + (hasIcon and (iconTopPad + iconSize) or 0)
         local messageTop = math.max(textBottom, iconBottom) + MSG_TOP_GAP
         headerBottom = messageTop - MSG_TOP_GAP
-        if compactMode and showsChannel then
-            headerRight = headerX + math.max(textWidth(g.name, g.name:GetWidth()),
-                g.name:GetWidth() + NAME_GAP + textWidth(g.channel, g.channel:GetWidth()))
-        else
+        if not headerRight then
             headerRight = headerX + math.max(textWidth(g.name, headerWidth), textWidth(g.channel, headerWidth))
         end
         if hasIcon then headerRight = math.max(headerRight, iconSize + 8) end
@@ -489,8 +494,19 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         g._lineTexts[i] = text
         applyLineFont(fs, face, msgSize)
         applyLineWidth(fs, available)
+        if fs._fixedTextHeight then
+            fs:SetHeight(0)
+            fs._fixedTextHeight = nil
+        end
         chat:SetTextPlain(fs, text)
-        g._lineHeights[i] = fs:GetHeight() or msgSize
+        local height = fs:GetHeight()
+        if isSecret(height) or (fs._secretText and height == nil) then
+            -- Reserve space for wrapping without reading the protected height.
+            height = math.max(fs:GetLineHeight(), msgSize) * SECRET_MESSAGE_LINES
+            fs:SetHeight(height)
+            fs._fixedTextHeight = true
+        end
+        g._lineHeights[i] = height or msgSize
         g._lineWidths[i] = textWidth(fs, available)
     end
 
@@ -531,10 +547,9 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
     for i = 1, #g.lines do
         if i < firstMessage or i > messageCount then
             local fs = g.lines[i]
-            chat:CancelReveal(fs)
+            chat:SetTextPlain(fs, '')
             fs._revealedText = nil
             fs:Hide()
-            fs:SetText('')
         end
     end
     local height = heights[firstMessage]

@@ -27,7 +27,7 @@ M.isSecret = isSecret
 ---@param value any
 ---@return boolean
 function M.isSafe(value)
-    return value ~= nil and not isSecret(value)
+    return not isSecret(value) and value ~= nil
 end
 
 --#endregion
@@ -284,6 +284,7 @@ end
 ---@field text        string   Raw display text (may be a secret value)
 ---@field emoteText   string?  Emote display text with resolved identity colors
 ---@field sender      string?  Sender display name
+---@field secretSender string?  Protected sender name for display only
 ---@field guid        string?  Sender GUID
 ---@field channelName string?  Raw channel name (e.g. "1. General")
 ---@field channelBase string?  Channel base name (arg9)
@@ -356,16 +357,19 @@ function M.Normalize(event, timestamp, clock, ...)
     if isSecret(hideInLetterbox) then hideInLetterbox = nil end
     if hideInLetterbox == true then return nil end
 
+    local safeGuid = safeString(guid)
+    local safeSender = safeString(sender)
+    local safeBNID = safeNumber(bnSenderID)
     local direction = M.IsOutgoingEvent(event) and 'out' or 'in'
-    if direction == 'in' and guid and not isSecret(guid) then
+    if direction == 'in' and safeGuid then
         local playerGUID = UnitGUID and UnitGUID('player')
-        if playerGUID and not isSecret(playerGUID) and playerGUID == guid then
+        if not isSecret(playerGUID) and playerGUID == safeGuid then
             direction = 'out'
         end
     end
-    if direction == 'in' and sender and not isSecret(sender) and UnitName then
+    if direction == 'in' and safeSender and UnitName then
         local playerName = UnitName('player')
-        if playerName and not isSecret(playerName) and playerName == sender then
+        if not isSecret(playerName) and playerName == safeSender then
             direction = 'out'
         end
     end
@@ -379,8 +383,8 @@ function M.Normalize(event, timestamp, clock, ...)
         clock = clock,
         lineID = safeNumber(lineID),
         text = text,
-        sender = safeString(sender),
-        guid = safeString(guid),
+        sender = safeSender,
+        guid = safeGuid,
         channelName = safeString(channelName),
         channelBase = safeString(channelBase),
         channelID = safeNumber(channelID),
@@ -389,13 +393,16 @@ function M.Normalize(event, timestamp, clock, ...)
         -- Zero is Universal, which must remain distinguishable from missing data.
         languageID = not isSecret(languageID) and type(languageID) == 'number' and languageID or nil,
         flags = safeString(flags),
-        bnSenderID = safeNumber(bnSenderID),
-        isBN = (bnSenderID ~= nil and not isSecret(bnSenderID) and bnSenderID ~= 0) or false,
+        bnSenderID = safeBNID,
+        isBN = safeBNID ~= nil,
     }
 
     -- Whisper display name: prefer the realm-qualified "playerName2" when present.
     if record.category == 'WHISPER' then
         record.sender = safeString(sender2) or record.sender
+    end
+    if not record.sender and isSecret(sender) then
+        record.secretSender = sender
     end
 
     return record
