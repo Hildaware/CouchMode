@@ -185,7 +185,6 @@
 ---@field classIconContainer LayoutContainer
 ---@field classificationIcon Texture
 ---@field rawName            string|nil
----@field nameColor          string|nil
 ---@field populate           fun(self: UnitInfoSection, unit: string|nil, name: string|nil, headerAtlas: string)
 ---@field naturalWidth       fun(self: UnitInfoSection): number
 ---@field draw               fun(self: UnitInfoSection, w: number)
