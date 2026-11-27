@@ -94,6 +94,7 @@ end
 ---@param parent Frame
 ---@param y number
 function M.AnchorGroup(g, parent, y)
+    g._feedY = y
     g:ClearAllPoints()
     g:SetPoint('TOPLEFT', parent, 'TOPLEFT', PADDING, y)
     g:SetPoint('TOPRIGHT', parent, 'TOPRIGHT', -PADDING, y)
@@ -237,9 +238,11 @@ function M.ResetGroup(g)
     g._displayed = nil
     g._lineAlphas = nil
     g._lineHeights = nil
+    g._lineOffsets = nil
     g._lineWidths = nil
     g._lineTexts = nil
     g._metrics = nil
+    g._feedY = nil
     g._firstDisplayedMessage = nil
     g.groupData = nil
     g.background:SetAlpha(1)
@@ -484,6 +487,7 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
     local messages = group.messages
     local messageCount = #messages
     g._lineHeights = g._lineHeights or {}
+    g._lineOffsets = g._lineOffsets or {}
     g._lineWidths = g._lineWidths or {}
     g._lineTexts = g._lineTexts or {}
     for i = 1, messageCount do
@@ -540,6 +544,7 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         applyText(fs, g._lineTexts[i], animate ~= false)
         fs:ClearAllPoints()
         fs:SetPoint('TOPLEFT', g, 'TOPLEFT', messageLeft, -y)
+        g._lineOffsets[i] = y
         fs:Show()
         y = y + g._lineHeights[i] + LINE_GAP
     end
@@ -547,6 +552,7 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
     for i = 1, #g.lines do
         if i < firstMessage or i > messageCount then
             local fs = g.lines[i]
+            g._lineOffsets[i] = nil
             chat:SetTextPlain(fs, '')
             fs._revealedText = nil
             fs:Hide()

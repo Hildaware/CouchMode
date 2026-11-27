@@ -131,15 +131,15 @@ end
 function chat:UpdateHistoryScrollBar()
     local track, feed = self.historyScrollTrack, self.historyFeed
     if not track or not feed then return end
-    local range = feed.scrollFrame:GetVerticalScrollRange() or 0
+    local range = feed:GetScrollRange()
     track:SetShown(range > 1)
     if range <= 1 then return end
     local height = track:GetHeight() or 0
     if height <= 0 then return end
-    local viewport = feed.viewportHeight or feed.scrollFrame:GetHeight() or 0
+    local viewport = feed:GetViewportHeight()
     local thumbHeight = math.min(height, math.max(30, height * viewport / (viewport + range)))
     local travel = height - thumbHeight
-    local offset = math.max(0, math.min(feed:GetScrollOffset(), range))
+    local offset = feed:GetScrollOffset()
     track.thumb:SetHeight(thumbHeight)
     track.thumb:ClearAllPoints()
     track.thumb:SetPoint('TOPLEFT', track, 'TOPLEFT', 0, -(offset / range) * travel)
@@ -170,19 +170,19 @@ function chat:ShowHistoryHighlight()
     self.historyHighlight = highlight
 end
 
-local function historyLine(chatModule)
+local function historyLinePosition(chatModule)
     local selected = chatModule.historySelection
-    local widget = selected and chatModule.historyFeed and chatModule.historyFeed.widgets[selected.group]
-    return widget and widget.lines[selected.message]
+    local feed = chatModule.historyFeed
+    if not selected or not feed then return end
+    local top, bottom = feed:GetMessageBounds(selected.group, selected.message)
+    if not top then return end
+    local viewTop = -feed:GetScrollOffset()
+    return -top, -bottom, viewTop, viewTop - feed:GetViewportHeight()
 end
 
 function chat:ScrollHistorySelectionIntoView(direction)
-    local line = historyLine(self)
-    local viewport = self.historyFeed and self.historyFeed.scrollFrame
-    if not line or not viewport then return end
-    local top, bottom = line:GetTop(), line:GetBottom()
-    local viewTop, viewBottom = viewport:GetTop(), viewport:GetBottom()
-    if not top or not bottom or not viewTop or not viewBottom then return end
+    local top, bottom, viewTop, viewBottom = historyLinePosition(self)
+    if not top then return end
     local padding = 10
     local height = viewTop - viewBottom - padding * 2
     local delta
@@ -253,11 +253,8 @@ function chat:MoveHistorySelection(direction)
 
     -- A single message may be taller than the viewport. Reveal all of it
     -- before moving to its neighbor so controller readers cannot skip text.
-    local line = historyLine(self)
-    local viewport = self.historyFeed.scrollFrame
-    local top, bottom = line and line:GetTop(), line and line:GetBottom()
-    local viewTop, viewBottom = viewport:GetTop(), viewport:GetBottom()
-    if top and bottom and viewTop and viewBottom then
+    local top, bottom, viewTop, viewBottom = historyLinePosition(self)
+    if top then
         local remaining = direction < 0 and (top - viewTop + 10) or (viewBottom + 10 - bottom)
         if remaining > 2 and top - bottom > viewTop - viewBottom - 20 then
             self.historyFeed:ScrollBy(direction < 0
@@ -697,8 +694,7 @@ function chat:BuildHistoryMode()
         local scale = self:GetEffectiveScale()
         local top = self:GetTop() * scale
         local fraction = math.max(0, math.min(1, (top - cursorY) / (self:GetHeight() * scale)))
-        local range = feed.scrollFrame:GetVerticalScrollRange() or 0
-        feed.scrollFrame:SetVerticalScroll(range * fraction)
+        feed:SetScrollOffset(feed:GetScrollRange() * fraction)
         chat:UpdateHistoryScrollBar()
     end)
     self.historyScrollTrack = track
