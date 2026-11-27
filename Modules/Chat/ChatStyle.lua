@@ -54,6 +54,28 @@ local function classAtlasCoords(classFile)
     return CLASS_ICON_TCOORDS[classFile]
 end
 
+local function protectedSenderAppearance(name, guid)
+    if not GetPlayerInfoByGUID or (not isSecret(guid) and (not guid or guid == '')) then return name end
+
+    local ok, _, class, _, race, sex = pcall(GetPlayerInfoByGUID, guid)
+    if not ok then return name end
+
+    -- Both native APIs accept secrets and return an opaque, displayable name.
+    if (isSecret(class) or class) and C_ClassColor and C_ClassColor.GetClassColor
+        and C_ColorUtil and C_ColorUtil.WrapTextInColor then
+        local colorOK, color = pcall(C_ClassColor.GetClassColor, class)
+        if colorOK and color then
+            local wrapOK, coloredName = pcall(C_ColorUtil.WrapTextInColor, name, color)
+            if wrapOK then name = coloredName end
+        end
+    end
+
+    -- Atlas selection uses Lua lookups and needs readable race and sex values.
+    if isSecret(class) then class = nil end
+    if isSecret(race) or isSecret(sex) or not sex then race, sex = nil, nil end
+    return name, class, race, sex
+end
+
 --#endregion
 
 --#region ── Styling (called by the feed) ────────────────────────────────────────
@@ -73,7 +95,13 @@ end
 ---@return boolean hasIcon  whether an icon was drawn
 function chat:StyleIdentity(g, msg, feed)
     local name = msg.sender
-    if msg.protected then name = msg.displaySender end
+    local displayClass, displayRace, displaySex
+    if msg.protected then
+        name = msg.displaySender
+        if isSecret(name) or name then
+            name, displayClass, displayRace, displaySex = protectedSenderAppearance(name, msg.displayGUID)
+        end
+    end
     if not isSecret(name) and not name then
         name = (msg.category == 'SYSTEM' and 'System') or msg.type or ''
     end
@@ -87,7 +115,7 @@ function chat:StyleIdentity(g, msg, feed)
     if msg.guid and not isSecret(msg.guid) then
         identity = self.identByGuid[msg.guid] or self:ResolveIdentity(msg)
     end
-    local class = msg.classFile or (identity and identity.classFile)
+    local class = displayClass or msg.classFile or (identity and identity.classFile)
     local cc = classColor(class)
     if cc then
         g.name:SetTextColor(cc.r, cc.g, cc.b, 1)
@@ -112,12 +140,7 @@ function chat:StyleIdentity(g, msg, feed)
     g.icon:Hide()
     g.iconBorder:Hide()
     g.spec:Hide()
-    if msg.protected then
-        g._iconKey = nil
-        return false
-    end
-
-    local unit = self:ResolveUnit(msg)
+    local unit = not msg.protected and self:ResolveUnit(msg) or nil
     local displayId = msg.displayId
 
     -- Resolve which 2D image to show, and a cache key so repeated rebuilds do
@@ -135,7 +158,10 @@ function chat:StyleIdentity(g, msg, feed)
         iconKey = 'u:' .. unit .. ':' .. (msg.guid or '')
         apply = function() SetPortraitTexture(g.icon, unit) end
     else
-        local atlas = raceAtlas(msg.raceFile or (identity and identity.raceFile), msg.sex)
+        local atlas = raceAtlas(displayRace or msg.raceFile or (identity and identity.raceFile), displaySex or msg.sex)
+        if msg.protected and atlas and C_Texture and C_Texture.GetAtlasInfo and not C_Texture.GetAtlasInfo(atlas) then
+            atlas = nil
+        end
         if atlas then
             iconKey = 'a:' .. atlas
             apply = function() g.icon:SetAtlas(atlas) end

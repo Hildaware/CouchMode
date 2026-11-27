@@ -292,9 +292,10 @@ end
 ---@field clock       string   Wall-clock HH:MM:SS
 ---@field lineID      number?  Blizzard line id (nil when unavailable/secret)
 ---@field text        string   Raw display text (may be a secret value)
----@field protected   boolean? Only for display, with no identity lookup or text processing
+---@field protected   boolean? Display-only message with protected fields
 ---@field battlegroundSystem boolean? System notice received during a battleground
 ---@field displaySender string? Sender label for a protected record
+---@field displayGUID string? Sender GUID for native presentation APIs
 ---@field emoteText   string?  Emote display text with resolved identity colors
 ---@field sender      string?  Sender display name
 ---@field guid        string?  Sender GUID
@@ -388,6 +389,7 @@ function M.Normalize(event, timestamp, clock, ...)
     if isSecret(text) or isSecret(sender) or (whisper and isSecret(sender2))
         or isSecret(guid) or isSecret(bnSenderID) then
         record.protected = true
+        if category ~= 'NPC' and category ~= 'SYSTEM' then record.displayGUID = guid end
         if whisper and isSecret(sender2) then
             record.displaySender = sender2
         elseif isSecret(sender) then
