@@ -547,15 +547,20 @@ function Layout:FontString(parent, opts)
     -- Keeps VStack measurement accurate for fontstrings that may have no text.
     function obj:SyncHeight()
         local t = self:GetText()
-        if not t then
-            self:SetHeight(0)
-            return
-        end
         if isSecretValue(t) then
             self:SetHeight(safeLineH)
             return
-        end -- can't measure secret strings; use pre-captured line height
-        self:SetHeight((t ~= "") and math.max(self:GetStringHeight(), 1) or 0)
+        end
+        if not t or t == "" then
+            self:SetHeight(0)
+            return
+        end
+        local height = self:GetStringHeight()
+        if isSecretValue(height) then
+            self:SetHeight(safeLineH)
+            return
+        end
+        self:SetHeight(math.max(height, 1))
     end
 
     return obj --[[@as LayoutFontString]]
