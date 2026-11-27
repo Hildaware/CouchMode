@@ -1,6 +1,7 @@
 -- All emotes on one surface, selected by a smoothed, center-relative pointer.
 local _, addon = ...
 local chat = addon.Chat
+local Input = addon.ChatInput
 local TAB = chat.COMPOSER_TABS
 local function db() return addon.db.profile.chat end
 local ICON_SHEET = 'Interface\\AddOns\\CouchMode\\Resources\\Media\\Emotes\\emote-icons-focused.tga'
@@ -24,13 +25,10 @@ local emotes = {
     { 'CONGRATULATE', 'Congratulations', extraIcon = 14 }, { 'TRAIN', 'Train', extraIcon = 15 },
 }
 
-local function emoteLabel(token, fallback)
+local function emoteCommand(token)
     for i = 1, (MAXEMOTEINDEX or 0) do
-        if _G['EMOTE' .. i .. '_TOKEN'] == token then
-            return (_G['EMOTE' .. i .. '_CMD1'] or fallback):gsub('^/', '')
-        end
+        if _G['EMOTE' .. i .. '_TOKEN'] == token then return _G['EMOTE' .. i .. '_CMD1'] end
     end
-    return fallback
 end
 
 function chat:BuildComposerEmotes(page)
@@ -53,7 +51,7 @@ function chat:BuildComposerEmotes(page)
         button.centerX, button.centerY = x + width / 2, y + height / 2
         button:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8',
             edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-        button.emoteName = spec.label or emoteLabel(spec[1], spec[2])
+        button.emoteName = spec.label or (emoteCommand(spec[1]) or spec[2]):gsub('^/', '')
         button.icon = button:CreateTexture(nil, 'ARTWORK')
         local iconSize = math.min(50, width - 4, height - 4)
         button.icon:SetSize(iconSize, iconSize)
@@ -235,12 +233,22 @@ end
 function chat:PerformComposerEmote()
     local spec = emotes[self.composer.emoteIndex or 0]
     if not spec then return end
-    local perform = C_ChatInfo and C_ChatInfo.PerformEmote or DoEmote
-    if not perform then self:SetComposerStatus('Emotes are unavailable on this client.'); return end
-    local ok, success = pcall(perform, spec[1])
-    if not ok then
-        self:SetComposerStatus('Unable to perform this emote.')
-        geterrorhandler()(success)
-    elseif success == false then self:SetComposerStatus('This emote cannot be performed right now.')
-    else self:CloseComposer() end
+    if addon.Utils.TryPerformEmote(spec[1]) then
+        self:CloseComposer()
+        return
+    end
+
+    local command = emoteCommand(spec[1])
+    local editBox = Input:GetEditBox()
+    if not command or not editBox then
+        self:SetComposerStatus('This emote cannot be performed right now.')
+        return
+    end
+
+    -- Restore Blizzard's input handlers before handing the slash command to
+    -- the player. Its normal submit action handles restricted chat.
+    self:CloseComposer()
+    self:FocusInput()
+    editBox:SetText(command)
+    editBox:SetCursorPosition(#command)
 end

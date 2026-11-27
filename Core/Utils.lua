@@ -56,6 +56,20 @@ function addon.Utils.IsSecretValue(value)
     return isSecret ~= nil and isSecret(value)
 end
 
+--- Tries a built-in emote from the caller's hardware input handler.
+---@param token string
+---@param targetName string?
+---@return boolean performed
+function addon.Utils.TryPerformEmote(token, targetName)
+    local api = C_ChatInfo
+    if api and api.InChatMessagingLockdown and api.InChatMessagingLockdown() then return false end
+    local perform = api and api.PerformEmote or DoEmote
+    if not perform then return false end
+    local ok, restricted = pcall(perform, token, targetName)
+    -- Blizzard's slash-command parser uses this result as a restriction flag.
+    return ok and not addon.Utils.IsSecretValue(restricted) and restricted ~= true
+end
+
 -- Aura enumeration itself is forbidden while restricted, before it can
 -- return secret fields. All legacy readers must check this first.
 function addon.Utils.CanReadAuras()
