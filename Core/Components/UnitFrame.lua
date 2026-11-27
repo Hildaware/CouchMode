@@ -418,6 +418,11 @@ function UnitFrameMixin:SetPortraitWhirlActive(active)
     self.portraitWhirlActive = active
     local targetAlpha = active and 1 or 0
     local currentAlpha = self.portraitWhirl:GetAlpha()
+    if isSecret(currentAlpha) then
+        -- Use the last requested opacity when the client hides the current alpha.
+        currentAlpha = self.portraitWhirlFadeTarget or 0
+    end
+    self.portraitWhirlFadeTarget = targetAlpha
     self.portraitWhirlFade:Stop()
     self.portraitWhirl:SetAlpha(currentAlpha)
 
@@ -432,7 +437,6 @@ function UnitFrameMixin:SetPortraitWhirlActive(active)
         return
     end
 
-    self.portraitWhirlFadeTarget = targetAlpha
     self.portraitWhirlFadeAlpha:SetFromAlpha(currentAlpha)
     self.portraitWhirlFadeAlpha:SetToAlpha(targetAlpha)
     self.portraitWhirlFade:Play()
