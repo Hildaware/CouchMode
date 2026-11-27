@@ -6,6 +6,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 ---@class NameplatesModule: AceModule
 local nameplates = addon:GetModule('Nameplates')
 ---@cast nameplates +AceEvent-3.0
+local isSecret = addon.Utils.IsSecretValue
 
 --#region ── Plate constants ──────────────────────────────────────────────────
 
@@ -40,23 +41,30 @@ nameplates.inCombat = inCombat
 -- either targeting the player, or the player has threat on it (has hit/healed).
 local function isEngagedWithPlayer(unit)
     if nameplates.isInInstance() then return true end
-    if UnitIsUnit(unit .. "target", "player") then return true end
-    return UnitThreatSituation("player", unit) ~= nil
+    local targetsPlayer = UnitIsUnit(unit .. "target", "player")
+    if not isSecret(targetsPlayer) and targetsPlayer then return true end
+    local threat = UnitThreatSituation("player", unit)
+    return not isSecret(threat) and threat ~= nil
+end
+
+local function isSameUnit(unit, other)
+    local matches = UnitIsUnit(unit, other)
+    return not isSecret(matches) and matches == true
 end
 
 local function isSelected(unit)
-    return UnitIsUnit(unit, "target")
-        or UnitIsUnit(unit, "softenemy")
-        or UnitIsUnit(unit, "softfriend")
-        or UnitIsUnit(unit, "softinteract")
+    return isSameUnit(unit, "target")
+        or isSameUnit(unit, "softenemy")
+        or isSameUnit(unit, "softfriend")
+        or isSameUnit(unit, "softinteract")
 end
 nameplates.isSelected = isSelected
 
 local function getLayoutType(unit)
     local PlateType = nameplates.PlateType
-    if UnitIsPlayer(unit) then return PlateType.NameOnly end
     if not UnitCanAttack("player", unit) then return PlateType.NameOnly end
-    if UnitIsUnit(unit, "target") then return PlateType.Full end
+    if UnitIsPlayer(unit) and not nameplates.isInInstance() then return PlateType.NameOnly end
+    if isSameUnit(unit, "target") then return PlateType.Full end
     if inCombat and isEngagedWithPlayer(unit) then return PlateType.Full end
     return PlateType.NameOnly
 end
@@ -91,7 +99,7 @@ end
 
 local function updateMark(f, unit)
     local index = GetRaidTargetIndex(unit)
-    if index then
+    if not isSecret(index) and index then
         SetRaidTargetIconTexture(f.mark, index)
         f.mark:Show()
     else
@@ -100,7 +108,7 @@ local function updateMark(f, unit)
 end
 
 local function updateRoleIcon(f, unit)
-    if UnitIsUnit(unit, "softinteract") then
+    if isSameUnit(unit, "softinteract") then
         local hasIcon = SetUnitCursorTexture(f.roleIcon, unit)
         f.roleIcon:SetShown(hasIcon)
     else
@@ -109,21 +117,23 @@ local function updateRoleIcon(f, unit)
 end
 
 local function updateBarColor(f, unit)
-    -- Priority 1: class color for players
     if UnitIsPlayer(unit) then
         local _, class = UnitClass(unit)
-        local c = class and RAID_CLASS_COLORS[class]
+        local c = not isSecret(class) and class and RAID_CLASS_COLORS[class]
         if c then
             f.bar.fill:SetStatusBarColor(c.r, c.g, c.b)
-            return
+        else
+            f.bar.fill:SetStatusBarColor(UnitSelectionColor(unit))
         end
+        return
     end
 
     -- Priority 2: threat level
     local threat = UnitThreatSituation("player", unit)
-    if threat ~= nil then
+    if not isSecret(threat) and threat ~= nil then
         local tank = UnitGroupRolesAssigned("player") == "TANK"
-        local otherTankAggro = IsInRaid() and UnitGroupRolesAssigned(unit .. "target") == "TANK"
+        local otherRole = IsInRaid() and UnitGroupRolesAssigned(unit .. "target")
+        local otherTankAggro = not isSecret(otherRole) and otherRole == "TANK"
         local tc
         if (tank and threat <= 0 and not otherTankAggro) or (not tank and threat == 3) then
             tc = THREAT_COLOR_WARNING
@@ -143,18 +153,26 @@ local function updateBarColor(f, unit)
 end
 
 local function updateHealth(f, unit)
-    UnitGetDetailedHealPrediction(unit, nil, f.bar._calc)
+    if UnitIsPlayer(unit) then
+        -- Some PvP unit tokens are rejected before the API can return display values.
+        if not pcall(UnitGetDetailedHealPrediction, unit, nil, f.bar._calc) then return false end
+    else
+        UnitGetDetailedHealPrediction(unit, nil, f.bar._calc)
+    end
 
     f.bar._calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.WithAbsorbs)
     local max = f.bar._calc:GetMaximumHealth()
     local absorbs = f.bar._calc:GetDamageAbsorbs()
+    if type(max) ~= "number" or type(absorbs) ~= "number" then return false end
     f.bar.absorb:SetMinMaxValues(0, max)
     f.bar.absorb:SetValue(absorbs)
 
     f.bar._calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.Default)
     local hp = f.bar._calc:GetCurrentHealth()
+    if type(hp) ~= "number" then return false end
     f.bar.fill:SetMinMaxValues(0, max, Enum.StatusBarInterpolation.ExponentialEaseOut)
     f.bar.fill:SetValue(hp, Enum.StatusBarInterpolation.ExponentialEaseOut)
+    return true
 end
 
 local function setShadow(fs, enabled)
@@ -208,6 +226,15 @@ nameplates.applyShadowToAll = applyShadowToAll
 
 --#region ── Plate orchestration ──────────────────────────────────────────────
 
+local function hidePlate(unitToken)
+    local f = active[unitToken]
+    if not f then return end
+    active[unitToken] = nil
+    nameplates.unlockUnitFrame(f.unitFrame, f)
+    f.unitFrame = nil
+    nameplates.release(f)
+end
+
 local function refreshBar(f, unitToken)
     local PlateType = nameplates.PlateType
     local plateType = getLayoutType(unitToken)
@@ -217,8 +244,8 @@ local function refreshBar(f, unitToken)
     nameplates.applyName(f, unitToken, plateType)
     if plateType == PlateType.Full then
         nameplates.ensureCombatFrames(f)
+        if not updateHealth(f, unitToken) then return false end
         updateBarColor(f, unitToken)
-        updateHealth(f, unitToken)
         nameplates.updateCast(f, unitToken)
         nameplates.refreshAuras(f, unitToken)
         nameplates.refreshCC(f, unitToken)
@@ -252,11 +279,15 @@ local function refreshBar(f, unitToken)
             f.cc:SetPoint("LEFT", f.name, "RIGHT", 4, 0)
         end
     end
+    return true
 end
 
 local function refreshPlate(f, unitToken)
     local np = f:GetParent()
-    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then return end
+    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then
+        hidePlate(unitToken)
+        return false
+    end
     if f.unitFrame ~= np.UnitFrame then
         nameplates.unlockUnitFrame(f.unitFrame, f)
         f.unitFrame = np.UnitFrame
@@ -274,8 +305,12 @@ local function refreshPlate(f, unitToken)
     nameplates.applyMusicIcon(f, unitToken)
     updateMark(f, unitToken)
     updateElite(f, unitToken)
-    refreshBar(f, unitToken)
+    if not refreshBar(f, unitToken) then
+        hidePlate(unitToken)
+        return false
+    end
     nameplates.lockUnitFrame(f.unitFrame, f)
+    return true
 end
 
 local function showPlate(unitToken, np)
@@ -297,24 +332,25 @@ local function showPlate(unitToken, np)
     f:SetPoint("CENTER", np, "CENTER")
     f.unitFrame = np.UnitFrame
     f.name:SetFont(nameplates.currentFont())
-    refreshPlate(f, unitToken)
+    if not refreshPlate(f, unitToken) then return false end
     f:Show()
     f.unitToken = unitToken
     return true
 end
 
-local function hidePlate(unitToken)
-    local f = active[unitToken]
-    if not f then return end
-    active[unitToken] = nil
-    nameplates.unlockUnitFrame(f.unitFrame, f)
-    f.unitFrame = nil
-    nameplates.release(f)
-end
-
 local function refreshAll()
     for unitToken, f in pairs(active) do
         refreshPlate(f, unitToken)
+    end
+end
+
+local function attachVisiblePlates()
+    for _, np in pairs(C_NamePlate.GetNamePlates()) do
+        if not np:IsForbidden() then
+            ---@diagnostic disable-next-line: undefined-field
+            local unit = np.UnitFrame and not np.UnitFrame:IsForbidden() and np.UnitFrame.unit
+            if unit and not isSecret(unit) and not active[unit] then showPlate(unit, np) end
+        end
     end
 end
 
@@ -324,37 +360,33 @@ local function refreshInteractionState()
         local plateType = getLayoutType(unitToken)
         local selectionChanged = selected ~= f.isSelected
 
-        if selectionChanged then
-            f.isSelected = selected
-            f:SetScale(selected and 1.0 or DIMMED_SCALE)
-            f:SetFrameStrata(selected and "HIGH" or "MEDIUM")
-            updateAlpha(f, unitToken)
-        end
-
         if plateType ~= f.plateType then
-            refreshBar(f, unitToken)
-            if plateType == nameplates.PlateType.NameOnly then
-                nameplates.applyGuild(f, unitToken)
-            end
-        elseif selectionChanged then
-            nameplates.applyName(f, unitToken, plateType)
-            if plateType == nameplates.PlateType.Full then
-                nameplates.updatePower(f, unitToken)
-            else
-                updateRoleIcon(f, unitToken)
-            end
-        end
-
-        local showName = nameplates.shouldShowName(unitToken)
-        if showName ~= f.showName then
-            f.showName = showName
-            f.name:SetShown(showName or f.questIcon:IsShown())
-            updateElite(f, unitToken)
-            if showName and plateType == nameplates.PlateType.NameOnly then
+            refreshPlate(f, unitToken)
+        else
+            if selectionChanged then
+                f.isSelected = selected
+                f:SetScale(selected and 1.0 or DIMMED_SCALE)
+                f:SetFrameStrata(selected and "HIGH" or "MEDIUM")
+                updateAlpha(f, unitToken)
                 nameplates.applyName(f, unitToken, plateType)
-                nameplates.applyGuild(f, unitToken)
-            elseif not showName then
-                f.guild:Hide()
+                if plateType == nameplates.PlateType.Full then
+                    nameplates.updatePower(f, unitToken)
+                else
+                    updateRoleIcon(f, unitToken)
+                end
+            end
+
+            local showName = nameplates.shouldShowName(unitToken)
+            if showName ~= f.showName then
+                f.showName = showName
+                f.name:SetShown(showName or f.questIcon:IsShown())
+                updateElite(f, unitToken)
+                if showName and plateType == nameplates.PlateType.NameOnly then
+                    nameplates.applyName(f, unitToken, plateType)
+                    nameplates.applyGuild(f, unitToken)
+                elseif not showName then
+                    f.guild:Hide()
+                end
             end
         end
     end
@@ -457,11 +489,7 @@ function nameplates:OnEnable()
         self:RegisterEvent("RUNE_POWER_UPDATE", "OnPlayerPower")
     end
 
-    for _, np in pairs(C_NamePlate.GetNamePlates()) do
-        ---@diagnostic disable-next-line: undefined-field
-        local unit = np.UnitFrame and np.UnitFrame.unit
-        if unit then showPlate(unit, np) end
-    end
+    attachVisiblePlates()
 end
 
 function nameplates:OnEnteringWorld()
@@ -534,7 +562,7 @@ end
 
 function nameplates:OnUnitHealth(_, unitToken)
     local f = active[unitToken]
-    if f and f.bar:IsShown() then updateHealth(f, unitToken) end
+    if f and f.bar:IsShown() and not updateHealth(f, unitToken) then hidePlate(unitToken) end
 end
 
 function nameplates:OnClassificationChanged(_, unitToken)
@@ -544,12 +572,13 @@ end
 
 function nameplates:OnAuraRestrictionsChanged()
     -- This event fires before an activating restriction is enforced. Wait
-    -- until dispatch completes so aura reads see the actual access state.
+    -- until dispatch completes before checking which plates can be styled.
     C_Timer.After(0, function()
         if not nameplates:IsEnabled() then return end
         for unitToken in pairs(active) do
             nameplates:OnUnitAura(nil, unitToken)
         end
+        attachVisiblePlates()
     end)
 end
 

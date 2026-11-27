@@ -6,6 +6,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 ---@class NameplatesModule: AceModule
 local nameplates = addon:GetModule('Nameplates')
 local Animations = addon.Animations
+local isSecret = addon.Utils.IsSecretValue
 
 --#region ── Name colors ──────────────────────────────────────────────────────
 
@@ -29,11 +30,11 @@ local function nameColor(unit)
         local r, g, b = addon.TRPUtils.getRPColor(unit)
         if r then return hexColor(r, g, b) end
         local _, class = UnitClass(unit)
-        local c = class and RAID_CLASS_COLORS[class]
+        local c = not isSecret(class) and class and RAID_CLASS_COLORS[class]
         if c then return hexColor(c.r, c.g, c.b) end
     end
     local reaction = UnitReaction(unit, "player")
-    local c = reaction and FACTION_BAR_COLORS[reaction]
+    local c = not isSecret(reaction) and reaction and FACTION_BAR_COLORS[reaction]
     return c and hexColor(c.r, c.g, c.b) or "|cFFFFFFFF"
 end
 
@@ -71,7 +72,7 @@ function nameplates.rebuildPartyGUIDs()
     for i = 1, n do
         local unit = isRaid and ("raid" .. i) or ("party" .. i)
         local guid = UnitGUID(unit)
-        if guid then partyGUIDs[guid] = true end
+        if not isSecret(guid) and guid then partyGUIDs[guid] = true end
     end
 end
 
@@ -79,7 +80,7 @@ function nameplates.shouldShowName(unit)
     if nameplates.isInInstance() then return true end
     if addon.db.profile.nameplates.alwaysShowParty then
         local guid = UnitGUID(unit)
-        if guid and partyGUIDs[guid] then return true end
+        if not isSecret(guid) and guid and partyGUIDs[guid] then return true end
     end
     local showPlayers = addon.db.profile.nameplates.alwaysShowPlayers
     if showPlayers == 'always' and UnitIsPlayer(unit) then return true end
@@ -152,6 +153,15 @@ function nameplates.buildNameFrame(f, overlay)
     f.musicIcon:Hide()
 end
 
+local function isInstancedEnemyPlayer(unit)
+    return UnitIsPlayer(unit) and UnitCanAttack("player", unit) and nameplates.isInInstance()
+end
+
+local function setNameText(fontString, text)
+    if fontString.ClearText and isSecret(fontString:GetText()) then fontString:ClearText() end
+    fontString:SetText(text)
+end
+
 function nameplates.applyName(f, unit, plateType)
     local PlateType = nameplates.PlateType
     local nameStr = UnitName(unit) or ""
@@ -169,7 +179,14 @@ function nameplates.applyName(f, unit, plateType)
         else
             f.name:SetVertexColor(1, 1, 1)
         end
-        f.name:SetText(nameStr)
+        setNameText(f.name, nameStr)
+        return
+    end
+
+    -- Render names directly when the client protects them or the unit is a PvP opponent.
+    if isSecret(nameStr) or isInstancedEnemyPlayer(unit) then
+        f.name:SetVertexColor(UnitSelectionColor(unit))
+        setNameText(f.name, nameStr)
         return
     end
 
@@ -198,7 +215,7 @@ function nameplates.applyName(f, unit, plateType)
     end
 
     f.name:SetVertexColor(1, 1, 1)
-    f.name:SetText(text)
+    setNameText(f.name, text)
 end
 
 local function getSubtitle(unitToken)
@@ -235,12 +252,12 @@ local function getSubtitle(unitToken)
 end
 
 function nameplates.applyMusicIcon(f, unit)
-    f.musicIcon:SetShown(addon.TRPUtils.isPlayingMusic(unit))
+    f.musicIcon:SetShown(not isInstancedEnemyPlayer(unit) and addon.TRPUtils.isPlayingMusic(unit))
 end
 
 function nameplates.applyGuild(f, unitToken)
     local showName = nameplates.shouldShowName(unitToken)
-    if not showName then
+    if not showName or isInstancedEnemyPlayer(unitToken) then
         f.guild:Hide()
         return
     end

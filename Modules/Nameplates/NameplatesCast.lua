@@ -5,6 +5,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 
 ---@class NameplatesModule: AceModule
 local nameplates = addon:GetModule('Nameplates')
+local isSecret = addon.Utils.IsSecretValue
 
 function nameplates.buildCastFrame(f, overlay)
     local CAST_W = nameplates.CAST_W
@@ -65,23 +66,34 @@ function nameplates.hideCast(f)
     f.cast.shield:SetAlpha(0)
 end
 
-function nameplates.updateCast(f, unitToken)
+local function getCast(unitToken)
     local name, _, _, _, _, _, _, notInterruptible = UnitCastingInfo(unitToken)
-    local isChannel = false
-    local castDuration
     if name then
-        castDuration = UnitCastingDuration(unitToken)
-    else
-        name, _, _, _, _, _, notInterruptible = UnitChannelInfo(unitToken)
-        isChannel = true
-        if name then
-            castDuration = UnitChannelDuration(unitToken)
-        end
+        return name, UnitCastingDuration(unitToken), false, notInterruptible
     end
-    if not name then
+    name, _, _, _, _, _, notInterruptible = UnitChannelInfo(unitToken)
+    if name then
+        return name, UnitChannelDuration(unitToken), true, notInterruptible
+    end
+end
+
+function nameplates.updateCast(f, unitToken)
+    local name, castDuration, isChannel, notInterruptible
+    if UnitIsPlayer(unitToken) then
+        local allowed
+        allowed, name, castDuration, isChannel, notInterruptible = pcall(getCast, unitToken)
+        if not allowed then
+            nameplates.hideCast(f)
+            return
+        end
+    else
+        name, castDuration, isChannel, notInterruptible = getCast(unitToken)
+    end
+    if not name or not castDuration or isSecret(castDuration) then
         nameplates.hideCast(f)
         return
     end
+    if type(notInterruptible) ~= "boolean" then notInterruptible = false end
     applycastStyle(f, isChannel, notInterruptible)
     f.cast.fill:SetTimerDuration(castDuration, nil,
         isChannel and Enum.StatusBarTimerDirection.RemainingTime

@@ -148,7 +148,7 @@ local function release(f)
     f:Hide()
     f:ClearAllPoints()
     f:SetParent(nil)
-    f.name:SetText("")
+    if f.name.ClearText then f.name:ClearText() else f.name:SetText("") end
     f.questIcon:Hide()
     f.mark:Hide()
     f.elite:Hide()
