@@ -11,6 +11,7 @@ local castRing      = addon:NewModule('CastRing', 'AceEvent-3.0')
 
 local EditMode = addon.EditMode
 local CastUtil      = addon.CastUtil
+local isSecret = addon.Utils.IsSecretValue
 
 local MEDIA         = {
     RING         = "Interface\\AddOns\\CouchMode\\Resources\\Media\\CastRingSM.blp",
@@ -194,35 +195,20 @@ local function MoveToNameplate()
 end
 
 -- ── Cast lifecycle ────────────────────────────────────────────────────────────
-function castRing:StartCast(isChannel)
-    local name, texture, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
-    if not name or not startTimeMS or not endTimeMS then return end
-
-    self.isEmpowered = false
-    local stageFractions = nil
-    if isChannel then
-        local numStages = select(10, UnitChannelInfo("player"))
-        if numStages and numStages > 0 then
-            self.isEmpowered = true
-            endTimeMS = endTimeMS + GetUnitEmpowerHoldAtMaxTime("player")
-            local totalMS = endTimeMS - startTimeMS
-            stageFractions = {}
-            local sum = 0
-            for i = 0, numStages - 1 do
-                sum = sum + GetUnitEmpowerStageDuration("player", i)
-                stageFractions[i + 1] = sum / totalMS
-            end
-        end
-    end
+function castRing:StartCast(isChannel, castGUID)
+    local name, texture, startTimeMS, endTimeMS, activeGUID, numStages = CastUtil.GetCastInfo(isChannel)
+    if not name then return end
 
     local startTime = startTimeMS / 1000
     local endTime   = endTimeMS / 1000
     local duration  = endTime - startTime
     if duration <= 0 then return end
 
-    self.castEndTime  = endTime
+    self.currentCastGUID = castGUID or activeGUID
     self.castDuration = duration
     self.isChannel    = isChannel
+    self.isEmpowered  = numStages and numStages > 0 or false
+    CastUtil.SetCastEndTime(self, endTime, self.StopCast)
 
     -- empowered fills forward like a cast, not backward like a channel
     local reverseCD = isChannel and not self.isEmpowered
@@ -242,16 +228,18 @@ function castRing:StartCast(isChannel)
     gui.icon:SetTexture(texture)
     gui.spellName:SetText(name)
 
-    if stageFractions then
+    if self.isEmpowered then
         local c      = cfg()
         local outerR = c.size / 2
         local innerR = outerR * HOLE_RATIO
         local midR   = (outerR + innerR) / 2
         local bandH  = outerR - innerR
-        for i, frac in ipairs(stageFractions) do
+        local elapsedMS = 0
+        for i = 1, numStages do
+            elapsedMS = elapsedMS + GetUnitEmpowerStageDuration("player", i - 1)
             local mark = gui.stageMarkers[i]
             if mark then
-                local angle = frac * 2 * math.pi
+                local angle = elapsedMS / (endTimeMS - startTimeMS) * 2 * math.pi
                 mark:SetSize(5, bandH)
                 mark:ClearAllPoints()
                 mark:SetPoint("CENTER", gui.frame, "CENTER",
@@ -261,7 +249,7 @@ function castRing:StartCast(isChannel)
                 mark:Show()
             end
         end
-        for i = #stageFractions + 1, #gui.stageMarkers do
+        for i = numStages + 1, #gui.stageMarkers do
             gui.stageMarkers[i]:Hide()
         end
     else
@@ -284,13 +272,13 @@ function castRing:StartCast(isChannel)
             gui.frame:Hide()
             local pcb = addon:GetModule('PlayerCastBar', true)
             ---@diagnostic disable-next-line: undefined-field
-            if pcb then pcb:ShowFallback(isChannel) end
+            if pcb then pcb:ShowFallback(isChannel, self.currentCastGUID) end
         end
     end
 end
 
 function castRing:StopCast()
-    self.castEndTime     = nil
+    CastUtil.SetCastEndTime(self, nil)
     self.castDuration    = nil
     self.currentCastGUID = nil
     self.isChannel       = nil
@@ -334,14 +322,15 @@ end
 
 function castRing:UpdateCast(isChannel)
     local name, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
-    if not name or not startTimeMS or not endTimeMS then
+    if not name or endTimeMS <= startTimeMS then
         self:StopCast()
         return
     end
     local startTime  = startTimeMS / 1000
     local endTime    = endTimeMS / 1000
-    self.castEndTime = endTime
-    gui.cooldown:SetCooldown(startTime, endTime - startTime)
+    self.castDuration = endTime - startTime
+    CastUtil.SetCastEndTime(self, endTime, self.StopCast)
+    gui.cooldown:SetCooldown(startTime, self.castDuration)
 end
 
 -- ── Event handlers ────────────────────────────────────────────────────────────
@@ -349,36 +338,30 @@ end
 -- hiding the ring when the player quickly recasts before the old STOP fires.
 
 function castRing:OnCastStart(_, unit, castGUID)
-    if unit ~= "player" then return end
-    self.currentCastGUID = castGUID
-    self:StartCast(false)
+    if isSecret(unit) or unit ~= "player" then return end
+    self:StartCast(false, castGUID)
 end
 
 function castRing:OnCastStop(_, unit, castGUID)
-    if unit ~= "player" then return end
-    if castGUID ~= self.currentCastGUID then return end
-    self:StopCast()
+    if CastUtil.ShouldStopCast(self, unit, castGUID, false) then self:StopCast() end
 end
 
 function castRing:OnCastDelayed(_, unit)
-    if unit ~= "player" then return end
+    if self.isChannel ~= false or isSecret(unit) or unit ~= "player" then return end
     self:UpdateCast(false)
 end
 
 function castRing:OnChannelStart(_, unit, castGUID)
-    if unit ~= "player" then return end
-    self.currentCastGUID = castGUID
-    self:StartCast(true)
+    if isSecret(unit) or unit ~= "player" then return end
+    self:StartCast(true, castGUID)
 end
 
 function castRing:OnChannelStop(_, unit, castGUID)
-    if unit ~= "player" then return end
-    if castGUID ~= self.currentCastGUID then return end
-    self:StopCast()
+    if CastUtil.ShouldStopCast(self, unit, castGUID, true) then self:StopCast() end
 end
 
 function castRing:OnChannelUpdate(_, unit)
-    if unit ~= "player" then return end
+    if self.isChannel ~= true or isSecret(unit) or unit ~= "player" then return end
     self:UpdateCast(true)
 end
 
@@ -403,7 +386,7 @@ function castRing:OnNamePlateRemoved(_, unitToken)
     gui.frame:Hide()
     local pcb = addon:GetModule('PlayerCastBar', true)
     ---@diagnostic disable-next-line: undefined-field
-    if pcb then pcb:ShowFallback(self.isChannel) end
+    if pcb then pcb:ShowFallback(self.isChannel, self.currentCastGUID) end
 end
 
 function castRing:OnTargetChanged()
@@ -422,7 +405,7 @@ function castRing:OnTargetChanged()
         gui.frame:Hide()
         local pcb = addon:GetModule('PlayerCastBar', true)
         ---@diagnostic disable-next-line: undefined-field
-        if pcb then pcb:ShowFallback(self.isChannel) end
+        if pcb then pcb:ShowFallback(self.isChannel, self.currentCastGUID) end
     end
 end
 
@@ -490,12 +473,8 @@ end
 
 function castRing:OnDisable()
     self.preview   = false
-    self.isChannel = nil
     self:UnregisterAllEvents()
-    if gui.frame then
-        gui.frame:SetScript("OnUpdate", nil)
-        gui.frame:Hide()
-    end
+    if gui.frame then self:StopCast() end
     local pcb = addon:GetModule('PlayerCastBar', true)
     ---@diagnostic disable-next-line: undefined-field
     if pcb then pcb:SetCastRingMode(false) end
