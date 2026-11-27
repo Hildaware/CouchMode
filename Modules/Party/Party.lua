@@ -110,6 +110,7 @@ function party:CreateUI()
     self.framesByUnit = {}
     for i, unit in ipairs(UNITS) do
         local frame = addon.UnitFrame.Create(container, unit, {
+            name = 'CouchModePartyFrameMember' .. i,
             width = db().width,
             height = ROW_HEIGHT,
             resolveSpecIcon = inspectSpecIcon,
@@ -215,6 +216,22 @@ function party:QueueProtectedState()
     end
 end
 
+function party:OnConsolePortLoaded(_, name)
+    if name ~= 'ConsolePort_Target' then return end
+    self:UnregisterEvent('ADDON_LOADED')
+    self:QueueProtectedState()
+end
+
+function party:RegisterConsolePortFrames()
+    local cursor = _G.ConsolePortRaidCursor
+    if not cursor or not cursor.AddFrame or self.consolePortCursor == cursor then return end
+    -- ConsolePort filters cached frames by visibility and their secure unit attribute.
+    for _, frame in ipairs(self.frames) do
+        cursor:AddFrame(frame)
+    end
+    self.consolePortCursor = cursor
+end
+
 function party:TogglePreview()
     self.manualPreview = not self.manualPreview
     self:QueueProtectedState()
@@ -254,8 +271,11 @@ function party:ApplyProtectedState()
         self:RestoreBlizzard()
         return
     end
-    local preview = self.manualPreview or self.editModePreview
-    if enabled and preview then
+    local preview = enabled and (self.manualPreview or self.editModePreview)
+    if self.previewApplied and not preview then
+        for _, frame in ipairs(self.frames) do frame:SetPreview(false) end
+    end
+    if preview then
         self:RemoveVisibilityDriver()
         if self.unitWatching then
             for _, frame in ipairs(self.frames) do UnregisterUnitWatch(frame) end
@@ -268,9 +288,6 @@ function party:ApplyProtectedState()
         container:Show()
         self:SuppressBlizzard()
     elseif enabled then
-        if self.previewApplied then
-            for _, frame in ipairs(self.frames) do frame:SetPreview(false) end
-        end
         if not self.unitWatching then
             for _, frame in ipairs(self.frames) do RegisterUnitWatch(frame) end
             self.unitWatching = true
@@ -290,8 +307,9 @@ function party:ApplyProtectedState()
         container:Hide()
         self:RestoreBlizzard()
     end
-    self.previewApplied = enabled and preview or false
+    self.previewApplied = preview
     self:ApplyLayout()
+    if enabled then self:RegisterConsolePortFrames() end
 end
 
 function party:RefreshAll()
@@ -401,6 +419,9 @@ end
 
 function party:OnEnable()
     if not db().enabled then self:Disable(); return end
+    if _G.ConsolePort and not _G.ConsolePortRaidCursor then
+        self:RegisterEvent('ADDON_LOADED', 'OnConsolePortLoaded')
+    end
     addon.Utils.RegisterEventIfValid(self, 'GROUP_ROSTER_UPDATE', 'OnRosterChanged')
     addon.Utils.RegisterEventIfValid(self, 'PARTY_LEADER_CHANGED', 'OnLeaderChanged')
     addon.Utils.RegisterEventIfValid(self, 'PLAYER_ENTERING_WORLD', 'OnRosterChanged')
