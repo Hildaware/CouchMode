@@ -10,6 +10,7 @@ local _G = _G
 local math_min = math.min
 local math_max = math.max
 local math_ceil = math.ceil
+local unpack = unpack
 local Animations = addon.Animations
 
 local CreateFrame = _G.CreateFrame
@@ -210,6 +211,71 @@ end
 
 --#region ── Frame setup ──────────────────────────────────────────────────────
 
+local queueStatus
+local hookedQueueButton
+
+local function anchorQueueButton()
+    if not queueStatus then return end
+    local button = queueStatus.button
+    -- Keep the eye beside the drag handle, including when the handle is hidden.
+    button:ClearAllPoints()
+    button:SetPoint("TOPRIGHT", map.dragHandle, "TOPLEFT", -2, -2)
+end
+
+function map.attachQueueButton()
+    local button = _G.QueueStatusButton ---@diagnostic disable-line: undefined-global
+    if not button or queueStatus or Minimap:GetParent() ~= map.container then return end
+
+    local points = {}
+    for i = 1, button:GetNumPoints() do
+        points[i] = { button:GetPoint(i) }
+    end
+    queueStatus = {
+        button = button,
+        parent = button:GetParent(),
+        strata = button:GetFrameStrata(),
+        level = button:GetFrameLevel(),
+        points = points,
+    }
+
+    -- The native button owns the clicks and menu. Put its hit area above
+    -- the map canvas and its artwork above the minimap border.
+    button:SetParent(map.container)
+    button:SetFrameStrata("HIGH")
+    button:SetFrameLevel(map.borderFrame:GetFrameLevel() + 2)
+    anchorQueueButton()
+
+    if hookedQueueButton ~= button then
+        hookedQueueButton = button
+        button:HookScript("OnShow", anchorQueueButton)
+        if type(button.UpdateDefaultAnchor) == "function" then
+            hooksecurefunc(button, "UpdateDefaultAnchor", anchorQueueButton)
+        elseif type(button.UpdatePosition) == "function" then
+            hooksecurefunc(button, "UpdatePosition", anchorQueueButton)
+        end
+    end
+
+    -- Blizzard registers the original method by reference for scale updates.
+    -- Reapply our anchor after all callbacks for the event have run.
+    EventRegistry:RegisterCallback("Minimap.OnScaleUpdated", function()
+        C_Timer.After(0, anchorQueueButton)
+    end, map)
+end
+
+function map.restoreQueueButton()
+    if not queueStatus then return end
+    local state = queueStatus
+    queueStatus = nil
+    EventRegistry:UnregisterCallback("Minimap.OnScaleUpdated", map)
+
+    local button = state.button
+    button:SetParent(state.parent)
+    button:SetFrameStrata(state.strata)
+    button:SetFrameLevel(state.level)
+    button:ClearAllPoints()
+    for _, point in ipairs(state.points) do button:SetPoint(unpack(point)) end
+end
+
 function map.createFrame()
     local db = addon.db.profile.minimap ---@type MinimapDB
 
@@ -234,20 +300,6 @@ function map.createFrame()
     Minimap:SetSize(w, w)
     apply_minimap_shape(db.shape, w, h)
     Minimap:Show()
-
-    local qsb = _G.QueueStatusButton ---@diagnostic disable-line: undefined-global
-    if qsb then
-        qsb:SetParent(map.container)
-        qsb:ClearAllPoints()
-        qsb:SetPoint("TOPRIGHT", map.container, "TOPRIGHT", -2, -2)
-        if type(qsb.UpdatePosition) == "function" then
-            hooksecurefunc(qsb, "UpdatePosition", function(self)
-                self:ClearAllPoints()
-                self:SetPoint("TOPRIGHT", map.container, "TOPRIGHT", -2, -2)
-                qsb:SetFrameLevel(map.container:GetFrameLevel() + 2)
-            end)
-        end
-    end
 
     -- Rescue tracking button before hiding MinimapCluster so its menu stays functional
     map.blizzTracking = MinimapCluster.Tracking ---@diagnostic disable-line: undefined-field

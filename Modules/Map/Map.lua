@@ -135,11 +135,13 @@ function map:OnEnable()
         end)
     end
 
+    map.attachQueueButton()
     map.container:Show()
 end
 
 function map:OnDisable()
     if map.worldMapOpen then map.onHideWorldMap() end
+    map.restoreQueueButton()
     if map.container then map.container:Hide() end
 
     if map.origParent then
