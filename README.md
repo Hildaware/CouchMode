@@ -91,7 +91,7 @@ Write messages with a controller using the built-in on-screen keyboard, choose a
 
 Select your channel or whisper recipient, prepare your message, and send when you’re ready. Mouse and keyboard input work too.
 
-Assign **CouchMode → Chat Composer** in Key Bindings for quick access.
+Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim with the stick or D-pad, and release the binding to select Keyboard, Quick Replies, Emotes, or Target Menu. Center the stick before releasing to cancel a stick selection. On the Emotes ring, hold the same binding again to choose an emote, or press X to browse the full picker. Recently used emotes move to the front of the ring.
 
 ![keyboard](https://media.forgecdn.net/attachments/2225/434/chat-composer-annotated-png.png)
 
@@ -118,7 +118,7 @@ Choose which categories to display, adjust how long they stay visible, and filte
 
 **Available on WoW: Forever.**
 
-When someone outside your group gives you a qualifying long-lasting buff, a brief prompt lets you say “Thanks!” with a click or your Chat Composer binding.
+When someone outside your group gives you a qualifying long-lasting buff, a brief prompt lets you say “Thanks!” with a click or the **CouchMode → Quick Thanks** binding.
 
 A simple way to acknowledge a helping hand while continuing your adventure.
 

@@ -249,7 +249,9 @@ function chat:BuildComposer()
         prompts = {
             { keys = { 'PAD1' }, label = function() return chat.composerTab == TAB.EMOTES and 'Perform' or 'Select' end,
                 sizingLabels = { 'Select', 'Perform' } },
-            { keys = { 'PAD2' }, label = CLOSE or 'Close' },
+            { keys = { 'PAD2' }, label = function()
+                return frame.returnRing and (BACK or 'Back') or (CLOSE or 'Close')
+            end, sizingLabels = { 'Back', 'Close' } },
             { keys = { 'PAD3' }, label = 'Delete', show = function() return chat.composerTab == TAB.KEYBOARD end },
             { keys = { 'PAD4' }, label = 'Space', show = function() return chat.composerTab == TAB.KEYBOARD end },
             { keys = { 'PADLSHOULDER', 'PADRSHOULDER' }, label = 'Tabs' },
@@ -286,9 +288,13 @@ function chat:SetComposerTab(index)
     self:SetComposerStatus('')
 end
 
-function chat:OpenComposer()
+function chat:OpenComposer(tab, returnRing)
     if not db().enabled or not self.panel then return end
-    if self:IsComposerOpen() then self:ResumeComposer(); return end
+    if self:IsComposerOpen() then
+        if tab then self:SetComposerTab(tab) end
+        self:ResumeComposer()
+        return
+    end
     if not self:BuildComposer() then
         print('CouchMode: the chat composer will be available after combat ends.')
         return
@@ -300,13 +306,15 @@ function chat:OpenComposer()
     if draft.text == '' and self.composerDraft then draft = self.composerDraft end
     if not Input:BeginComposer(self.composer.inputAnchor,
         function() chat:SubmitComposer() end, function() chat:ComposerBack() end) then return end
+    self:CloseComposerRing(true)
     self.composerAttached = true
     self.composerClosing = false
+    self.composer.returnRing = returnRing
     self.composer:Show()
     self.composer.keyRow, self.composer.keyColumn = 3, 5
     self.composer.keyboardPointerActive = true
     self.composer.keyboardPointerX, self.composer.keyboardPointerY = 0, 0
-    self:SetComposerTab(TAB.SHORTCUTS)
+    self:SetComposerTab(tab or TAB.SHORTCUTS)
     Input:RestoreDraft(draft)
     self:ResumeComposer()
     self.composer.legend:Show()
@@ -321,7 +329,7 @@ function chat:ResumeComposer()
     self.composer.resumeRequired = false
     self.composer.resume:Hide()
     self:ResetComposerHeldInput()
-    self:SeedComposerHeldInput()
+    self:SeedComposerHeldInput(self.composer)
     self.composer.drain:Hide()
     self.composer.capture:Show()
     self:SetComposerStatus('')
@@ -337,7 +345,8 @@ function chat:SuspendComposer(requireResume)
     self:ApplyComposerLayout()
 end
 
-function chat:CloseComposer(discardDraft)
+function chat:CloseComposer(discardDraft, returnToRing)
+    self:CloseComposerRing()
     if not self.composer or self.composerClosing then return end
     if not self.composerAttached then return end
     self.composerClosing = true
@@ -353,19 +362,17 @@ function chat:CloseComposer(discardDraft)
     Input:Deactivate()
     Input:EndComposer()
     self.composerAttached = false
+    local returnRing = returnToRing and self.composer.returnRing
+    self.composer.returnRing = nil
     self.composer:Hide()
-    self:DrainComposerInput()
     self.composerClosing = false
+    if not (returnRing and self:OpenComposerRing(returnRing)) then self:DrainComposerInput() end
     self:Touch()
-end
-
-function chat:ToggleComposer()
-    if self:IsComposerOpen() then self:CloseComposer() else self:OpenComposer() end
 end
 
 function chat:ComposerBack()
     if self.composer.channels:IsShown() then self.composer.channels:Hide()
-    else self:CloseComposer() end
+    else self:CloseComposer(false, true) end
 end
 
 function chat:SubmitComposer()

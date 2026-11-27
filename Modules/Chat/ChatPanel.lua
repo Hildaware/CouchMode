@@ -463,6 +463,7 @@ function chat:OnScreenSizeChanged()
     self:ApplyLayout()
     self:ApplyHistoryLayout()
     self:ApplyComposerLayout()
+    self:LayoutComposerRing()
 end
 
 --#endregion
@@ -510,7 +511,7 @@ function chat:UpdateFade(dt)
     if focusManager and focusManager.isUIFocused and focusManager.GetActiveFrame then
         gamepadFocused = focusManager:GetActiveFrame() == self.panel
     end
-    local engaged = historyVisible or self:IsHistoryModeOpen() or self:IsComposerOpen()
+    local engaged = historyVisible or self:IsHistoryModeOpen() or self:IsComposerOpen() or self:IsComposerRingOpen()
         or panelHovered or inputFocused or gamepadFocused
     if self.feed then self.feed:SetFadePaused(engaged, now) end
     local hasVisibleMessages, displayChanged = false, false
@@ -589,7 +590,7 @@ end
 --#region ── Panel controls ─────────────────────────────────────────────────────
 
 function chat:Toggle()
-    if self:IsComposerOpen() then self:CloseComposer(); return end
+    if self:IsComposerOpen() or self:IsComposerRingOpen() then self:CloseComposer(); return end
     if not db().enabled then return end
     if not self.panel then return end
     if self:IsHistoryModeOpen() then self:CloseHistoryMode() end
@@ -603,6 +604,7 @@ function chat:Toggle()
 end
 
 function chat:FocusInput()
+    if self:IsComposerRingOpen() then self:OpenComposer(self.COMPOSER_TABS.KEYBOARD, 'main'); return end
     if self:IsComposerOpen() then
         self:SetComposerTab(self.COMPOSER_TABS.KEYBOARD)
         self:ResumeComposer()
@@ -613,7 +615,7 @@ function chat:FocusInput()
 end
 
 function chat:ClosePanel()
-    if self:IsComposerOpen() then self:CloseComposer(); return end
+    if self:IsComposerOpen() or self:IsComposerRingOpen() then self:CloseComposer(); return end
     if self:IsHistoryModeOpen() then self:CloseHistoryMode(); return end
     Input:Deactivate()
     self.fadeAlpha = db().backgroundOpacity

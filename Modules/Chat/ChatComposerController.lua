@@ -22,7 +22,7 @@ end
 
 -- Capture consumes normal bindings. Match the configured physical chord here,
 -- using the same modifier-to-controller mapping as the displayed bind glyphs.
-local function composerToggleInput(key, held)
+function chat:ComposerToggleInput(key, held)
     local modifier = false
     for _, binding in ipairs({ GetBindingKey('COUCHMODE_CHAT_COMPOSER') }) do
         if binding:find('PAD', 1, true) then
@@ -30,12 +30,13 @@ local function composerToggleInput(key, held)
             -- Glyph resolution can collapse virtual stick directions to a stick
             -- icon. Match the real bound button, rather than that display alias.
             keys[#keys] = binding:match('([^-]+)$')
-            local matches = keys[#keys] == key
+            local button = keys[#keys]
+            local matches = button == key or (key == nil and held[button])
             for i = 1, #keys - 1 do
                 if keys[i] == key then modifier = true end
                 if not heldKey(held, keys[i]) then matches = false end
             end
-            if matches then return true, modifier end
+            if matches then return button, modifier end
         end
     end
     return false, modifier
@@ -67,8 +68,8 @@ local function mappedState()
     return C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.GetDeviceMappedState()
 end
 
-function chat:SeedComposerHeldInput()
-    local frame, state = self.composer, mappedState()
+function chat:SeedComposerHeldInput(frame)
+    local state = mappedState()
     if not state then return end
     if C_GamePad.ButtonIndexToBinding then
         for i, down in ipairs(state.buttons or {}) do
@@ -102,7 +103,7 @@ function chat:DrainComposerInput()
     if not neutral(mappedState()) then drain:Show() end
 end
 
-function chat:BuildComposerController(parent)
+function chat:BuildComposerCapture(parent, onButton, onStick)
     local capture = CreateFrame('Frame', nil, parent)
     capture:SetAllPoints()
     capture:SetFrameLevel(parent:GetFrameLevel() + 3)
@@ -112,17 +113,21 @@ function chat:BuildComposerController(parent)
     -- out of combat; only visibility changes as focus comes and goes.
     capture:SetPropagateKeyboardInput(false)
     capture:Hide()
-    capture:SetScript('OnGamePadButtonDown', function(_, key) chat:ComposerGamepadButton(key, true) end)
-    capture:SetScript('OnGamePadButtonUp', function(_, key) chat:ComposerGamepadButton(key, false) end)
+    capture:SetScript('OnGamePadButtonDown', function(_, key) onButton(chat, key, true) end)
+    capture:SetScript('OnGamePadButtonUp', function(_, key) onButton(chat, key, false) end)
     capture:SetScript('OnGamePadStick', function(_, stick, x, y)
-        chat:ComposerGamepadStick(stick, x, y)
+        onStick(chat, stick, x, y)
         -- Consume raw and virtual stick events, including camera/movement twins.
         return false
     end)
     parent.capture = capture
+end
+
+function chat:BuildComposerController(parent)
+    self:BuildComposerCapture(parent, self.ComposerGamepadButton, self.ComposerGamepadStick)
     local drain = CreateFrame('Frame', nil, UIParent)
     drain:SetFrameStrata('FULLSCREEN_DIALOG')
-    drain:SetFrameLevel(capture:GetFrameLevel())
+    drain:SetFrameLevel(parent.capture:GetFrameLevel())
     drain:EnableGamePadButton(true)
     drain:EnableGamePadStick(true)
     drain:SetPropagateKeyboardInput(false)
@@ -183,7 +188,7 @@ function chat:ComposerGamepadButton(key, down)
     end
     if frame.held[key] then return end
     frame.held[key] = true
-    local toggle, modifier = composerToggleInput(key, frame.held)
+    local toggle, modifier = self:ComposerToggleInput(key, frame.held)
     if toggle then self:CloseComposer(); return end
     if key == 'PADRTRIGGER' and modifier and self.composerTab ~= TAB.EMOTES
         and not frame.channels:IsShown() then

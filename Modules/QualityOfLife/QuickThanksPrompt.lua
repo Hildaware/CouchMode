@@ -5,13 +5,18 @@ local qol = addon.QualityOfLife
 local Icons = addon.Components.GamepadIcons
 local EditMode = addon.EditMode
 local function db() return addon.db.profile.qualityOfLife.quickThanks end
-local BINDING = 'COUCHMODE_CHAT_COMPOSER'
+local BINDING = 'COUCHMODE_QUICK_THANKS'
 local PROMPT_DURATION = 5
 local HEIGHT, TEXT_LEFT, PADDING, KEY_GAP = 68, 60, 12, 14
 local FADE_IN, FADE_OUT, CONFIRM_DURATION = 0.12, 0.2, 0.65
 local DEFAULT_POSITION = { point = 'BOTTOM', x = 0, y = 220 }
 
 qol.quickThanksEditing = false
+
+function CouchMode_QuickThanks()
+    if qol:IsQuickThanksShown() then qol:SendQuickThanks() end
+end
+BINDING_NAME_COUCHMODE_QUICK_THANKS = 'Quick Thanks' ---@diagnostic disable-line: lowercase-global
 
 function qol:ApplyQuickThanksAnchor()
     local frame = self.quickThanksPrompt

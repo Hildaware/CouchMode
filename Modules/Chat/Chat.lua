@@ -54,7 +54,8 @@ function chat:OnEnable()
 
     self:BuildPanel()
     self:BuildHistoryMode()
-    self:BuildComposer()
+    self:BuildComposerRing()
+    self:WatchComposerEmotes()
     if not self.composerProfileCallbacks then
         for _, event in ipairs({ 'OnProfileChanged', 'OnProfileCopied', 'OnProfileReset' }) do
             addon.db.RegisterCallback(self, event, 'OnComposerProfileChanged')
@@ -71,10 +72,11 @@ function chat:OnEnable()
     -- Build fixed-propagation input frames after a login/reload in combat.
     self:RegisterValidEvent('PLAYER_REGEN_ENABLED', function()
         chat:ProcessInspectQueue()
-        chat:BuildComposer()
+        chat:BuildComposerRing()
     end)
     self:RegisterValidEvent('PLAYER_LOGOUT', 'OnLogout')
     self:RegisterValidEvent('GAME_PAD_DISCONNECTED', function()
+        chat:CloseComposerRing()
         if chat:IsComposerOpen() then chat:SuspendComposer(true) end
         if chat.composer then chat.composer.drain:Hide() end
     end)

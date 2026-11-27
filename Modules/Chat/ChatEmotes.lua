@@ -7,6 +7,8 @@ local ICON_SHEET = 'Interface\\AddOns\\CouchMode\\Resources\\Media\\Emotes\\emot
 local EXTRA_ICON_SHEET = 'Interface\\AddOns\\CouchMode\\Resources\\Media\\Emotes\\emote-icons-extra.tga'
 local COLUMNS, COLUMN_GAP, ROW_GAP, LABEL_HEIGHT = 10, 4, 4, 22
 local DEADZONE, SMOOTH_TIME = 0.16, 0.075
+local defaultRingEmotes = { 'WAVE', 'THANK', 'SIT', 'CLAP', 'CHEER', 'LAUGH', 'BYE', 'BOW' }
+local emoteHistorySize = #defaultRingEmotes
 local emotes = {
     { 'WAVE', 'Wave' }, { 'THANK', 'Thanks' }, { 'CHEER', 'Cheer' }, { 'LAUGH', 'Laugh' },
     { 'NOD', 'Nod' }, { 'NO', 'No' }, { 'APOLOGIZE', 'Apologize' }, { 'BYE', 'Goodbye' },
@@ -24,13 +26,97 @@ local emotes = {
     { 'CONGRATULATE', 'Congratulations', extraIcon = 14 }, { 'TRAIN', 'Train', extraIcon = 15 },
 }
 
-local function emoteLabel(token, fallback)
-    for i = 1, (MAXEMOTEINDEX or 0) do
-        if _G['EMOTE' .. i .. '_TOKEN'] == token then
-            return (_G['EMOTE' .. i .. '_CMD1'] or fallback):gsub('^/', '')
+local emoteIndices = {}
+for index, spec in ipairs(emotes) do
+    if not emoteIndices[spec[1]] then emoteIndices[spec[1]] = index end
+end
+
+local commandsByToken
+local function nativeEmoteCommand(token)
+    if not commandsByToken then
+        commandsByToken = {}
+        for i = 1, (MAXEMOTEINDEX or 0) do
+            local name = _G['EMOTE' .. i .. '_TOKEN']
+            local command = _G['EMOTE' .. i .. '_CMD1']
+            if name and name ~= 'UNUSED' and command and not commandsByToken[name] then
+                commandsByToken[name] = command:gsub('^/', '')
+            end
         end
     end
-    return fallback
+    return commandsByToken[token]
+end
+
+local function emoteLabel(token, fallback)
+    return nativeEmoteCommand(token) or fallback
+end
+
+function chat:SetComposerEmoteIcon(texture, index)
+    local spec = index and emotes[index]
+    if not spec then
+        texture:SetTexture(3750314)
+        texture:SetTexCoord(0, 1, 0, 1)
+        return
+    end
+    texture:SetTexture(spec.extraIcon ~= nil and EXTRA_ICON_SHEET or ICON_SHEET)
+    local cell = spec.extraIcon or (index - 1)
+    local column, row = cell % 4, math.floor(cell / 4)
+    local inset = 0.5 / 1024
+    texture:SetTexCoord(column / 4 + inset, (column + 1) / 4 - inset,
+        row / 4 + inset, (row + 1) / 4 - inset)
+end
+
+local function appendEmote(history, seen, token)
+    if #history == emoteHistorySize or type(token) ~= 'string' or seen[token] then return end
+    if not emoteIndices[token] and not nativeEmoteCommand(token) then return end
+    seen[token] = true
+    history[#history + 1] = token
+end
+
+local function recentEmotes(first)
+    local history, seen = {}, {}
+    if first then appendEmote(history, seen, first) end
+    local saved = db().composerEmoteHistory
+    if type(saved) == 'table' then
+        for _, token in ipairs(saved) do appendEmote(history, seen, token) end
+    end
+    return history, seen
+end
+
+function chat:GetComposerRingEmotes()
+    local tokens, seen = recentEmotes()
+    for _, token in ipairs(defaultRingEmotes) do appendEmote(tokens, seen, token) end
+
+    local slices = {}
+    for i, token in ipairs(tokens) do
+        local index = emoteIndices[token]
+        local fallback = index and emotes[index][2] or token
+        local label = emoteLabel(token, fallback):gsub('^%l', string.upper)
+        if token == 'BYE' and GetLocale():sub(1, 2) == 'en' then label = 'Farewell' end
+        slices[i] = { token = token, index = index, label = label }
+    end
+    return slices
+end
+
+local performingComposerEmote
+function chat:WatchComposerEmotes()
+    if self.composerEmoteWatcher then return end
+    local function remember(token, _, suppressMoveError)
+        -- Blizzard uses this flag for automatic emotes such as reading mail.
+        if performingComposerEmote or not db().enabled or addon.Utils.IsSecretValue(suppressMoveError)
+            or suppressMoveError or addon.Utils.IsSecretValue(token)
+            or type(token) ~= 'string' then return end
+        token = token:upper()
+        if not emoteIndices[token] and not nativeEmoteCommand(token) then return end
+        db().composerEmoteHistory = recentEmotes(token)
+    end
+    if C_ChatInfo and C_ChatInfo.PerformEmote then
+        hooksecurefunc(C_ChatInfo, 'PerformEmote', remember)
+    elseif DoEmote then
+        hooksecurefunc('DoEmote', remember)
+    else
+        return
+    end
+    self.composerEmoteWatcher = true
 end
 
 function chat:BuildComposerEmotes(page)
@@ -58,12 +144,7 @@ function chat:BuildComposerEmotes(page)
         local iconSize = math.min(50, width - 4, height - 4)
         button.icon:SetSize(iconSize, iconSize)
         button.icon:SetPoint('CENTER')
-        button.icon:SetTexture(spec.extraIcon ~= nil and EXTRA_ICON_SHEET or ICON_SHEET)
-        local cell = spec.extraIcon or (i - 1)
-        local column, row = cell % 4, math.floor(cell / 4)
-        local inset = 0.5 / 1024
-        button.icon:SetTexCoord(column / 4 + inset, (column + 1) / 4 - inset,
-            row / 4 + inset, (row + 1) / 4 - inset)
+        self:SetComposerEmoteIcon(button.icon, i)
         button:SetScript('OnEnter', function()
             frame.emoteHover = index
             chat:RefreshComposerEmotes()
@@ -232,15 +313,25 @@ function chat:UpdateComposerEmotePointer(elapsed)
     else self:DrawComposerEmotePointer() end
 end
 
+function chat:PerformComposerEmoteToken(token)
+    local perform = C_ChatInfo and C_ChatInfo.PerformEmote or DoEmote
+    if not perform then return false, 'Emotes are unavailable on this client.' end
+    performingComposerEmote = true
+    local ok, restricted = pcall(perform, token)
+    performingComposerEmote = false
+    if not ok then
+        geterrorhandler()(restricted)
+        return false, 'Unable to perform this emote.'
+    end
+    -- Blizzard's slash-command handler treats a true return as restricted.
+    if restricted == true then return false, 'This emote cannot be performed right now.' end
+    db().composerEmoteHistory = recentEmotes(token)
+    return true
+end
+
 function chat:PerformComposerEmote()
     local spec = emotes[self.composer.emoteIndex or 0]
     if not spec then return end
-    local perform = C_ChatInfo and C_ChatInfo.PerformEmote or DoEmote
-    if not perform then self:SetComposerStatus('Emotes are unavailable on this client.'); return end
-    local ok, success = pcall(perform, spec[1])
-    if not ok then
-        self:SetComposerStatus('Unable to perform this emote.')
-        geterrorhandler()(success)
-    elseif success == false then self:SetComposerStatus('This emote cannot be performed right now.')
-    else self:CloseComposer() end
+    local success, errorText = self:PerformComposerEmoteToken(spec[1])
+    if success then self:CloseComposer() else self:SetComposerStatus(errorText) end
 end

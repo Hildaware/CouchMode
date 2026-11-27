@@ -63,6 +63,7 @@ function chat:GetDefaults()
             aliases = {},
             -- Seed lazily; an explicitly empty list must remain empty.
             quickReplies = false,
+            composerEmoteHistory = false,
         },
         -- Bumped by ChatMigration; a value below CURRENT_VERSION runs migration.
         schemaVersion = 1,
