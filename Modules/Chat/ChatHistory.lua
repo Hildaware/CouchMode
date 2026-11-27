@@ -56,7 +56,7 @@ chat.historyActionIndex = 1
 chat.historyActionFirst = 1
 chat.historyHeldDirection = nil
 chat.historyHoldRemaining = 0
-chat.historyCopyOpen = false
+chat.historyMessageDialogOpen = false
 chat.historyNativeBindings = nil
 chat.historyNativeActive = false
 chat.historySelectionRequest = 0
@@ -244,7 +244,7 @@ function chat:MoveHistorySelection(direction)
         self:MoveHistoryAction(direction)
         return
     end
-    if self.historyCopyOpen then return end
+    if self.historyMessageDialogOpen then return end
     local selected = self.historySelection
     if not selected then
         self:SelectNewestHistoryMessage()
@@ -441,7 +441,7 @@ function chat:RunHistoryAction(index)
 end
 
 function chat:OpenHistoryActions()
-    if self.historyCopyOpen then return end
+    if self.historyMessageDialogOpen then return end
     local message = self.historySelection and self.historySelection.value
     if not message then return end
     self.historyActions = self:BuildMessageActions(message, true)
@@ -452,13 +452,13 @@ function chat:OpenHistoryActions()
     self:RefreshHistoryLegend()
 end
 
-function chat:HistoryCopyDialogOpened()
-    self.historyCopyOpen = true
+function chat:HistoryMessageDialogOpened()
+    self.historyMessageDialogOpen = true
     self:RefreshHistoryLegend()
 end
 
-function chat:HistoryCopyDialogClosed()
-    self.historyCopyOpen = false
+function chat:HistoryMessageDialogClosed()
+    self.historyMessageDialogOpen = false
     self:RefreshHistoryLegend()
 end
 
@@ -478,14 +478,14 @@ function chat:HistoryGamepadButton(key, isDown)
     if not isDown then return key == 'PADLSHOULDER' or key == 'PADRSHOULDER'
         or key == 'PAD1' or key == 'PAD2' end
     if key == 'PADLSHOULDER' then
-        if not self.historyActions and not self.historyCopyOpen then self:CycleFilter(-1) end
+        if not self.historyActions and not self.historyMessageDialogOpen then self:CycleFilter(-1) end
     elseif key == 'PADRSHOULDER' then
-        if not self.historyActions and not self.historyCopyOpen then self:CycleFilter(1) end
+        if not self.historyActions and not self.historyMessageDialogOpen then self:CycleFilter(1) end
     elseif key == 'PAD1' then
         if self.historyActions then self:RunHistoryAction(self.historyActionIndex)
-        elseif not self.historyCopyOpen then self:OpenHistoryActions() end
+        elseif not self.historyMessageDialogOpen then self:OpenHistoryActions() end
     elseif key == 'PAD2' then
-        if self.historyCopyOpen and self.copyDialog then self.copyDialog:Hide()
+        if self.historyMessageDialogOpen and self.messageDialog then self.messageDialog:Hide()
         elseif self.historyActions then self:CloseHistoryActions()
         else self:CloseHistoryMode() end
     else
@@ -719,7 +719,7 @@ function chat:BuildHistoryMode()
                 keys = { 'PAD1' },
                 label = function() return chat.historyActions and 'Select' or 'Actions' end,
                 show = function()
-                    return not chat.historyCopyOpen
+                    return not chat.historyMessageDialogOpen
                         and (chat.historyActions ~= nil or chat.historySelection ~= nil)
                 end,
             },
@@ -727,14 +727,14 @@ function chat:BuildHistoryMode()
                 keys = { 'DIRPADVERTICAL' },
                 label = function() return chat.historyActions and 'Actions' or 'Messages' end,
                 show = function()
-                    return not chat.historyCopyOpen
+                    return not chat.historyMessageDialogOpen
                         and (chat.historyActions ~= nil or chat.historySelection ~= nil or #chat.groups > 0)
                 end,
             },
             {
                 keys = { 'PADLSHOULDER', 'PADRSHOULDER' },
                 label = 'Filters',
-                show = function() return not chat.historyActions and not chat.historyCopyOpen end,
+                show = function() return not chat.historyActions and not chat.historyMessageDialogOpen end,
             },
             {
                 keys = { 'PAD2' },
@@ -857,7 +857,7 @@ function chat:HistoryOnHide()
     if self.historyFrame then self.historyFrame:SetAlpha(1) end
     self.historySelectionRequest = self.historySelectionRequest + 1
     self:CloseHistoryActions()
-    if self.copyDialog and self.historyCopyOpen then self.copyDialog:Hide() end
+    if self.messageDialog and self.historyMessageDialogOpen then self.messageDialog:Hide() end
     self:DeactivateHistoryController()
     self:ClearHistoryHighlight()
     self.historySelection = nil

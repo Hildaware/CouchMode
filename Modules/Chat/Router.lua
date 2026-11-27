@@ -242,6 +242,10 @@ local function routeEvent(self, event, synthetic, ...)
     if not msg then return end
     if synthetic then msg.synthetic = true end
     if self:IsDuplicate(msg) then return end
+    if msg.protected then
+        self:DeliverChat(msg)
+        return
+    end
     -- Locally blocked senders are dropped before alerts, grouping, filters and
     -- session history (including the overhead bubble path).
     if self.blockCheck and self.blockCheck(msg) then return end

@@ -26,7 +26,6 @@ local ICON_TOP_PAD = 8
 local NAME_GAP     = 2
 local MSG_TOP_GAP  = 6
 local LINE_GAP     = 2
-local SECRET_MESSAGE_LINES = 4
 local RIGHT_FADE_SPACE = 32 -- leave room inside the viewport for the longer right fade
 
 -- Portrait decoration borrowed from the overhead Chat Bubbles widget.
@@ -198,6 +197,12 @@ function M.CreateGroup(parent)
         -- Do not dismiss a tooltip which another widget took ownership of.
         if GameTooltip and GameTooltip:GetOwner() == g then GameTooltip:Hide() end
     end)
+    g:SetScript('OnMouseUp', function(_, button)
+        local group = g.groupData
+        if button == 'RightButton' and group and group.messages[1].protected then
+            addon.Chat:ShowGroupMenu(g)
+        end
+    end)
 
     return g
 end
@@ -300,9 +305,7 @@ end
 ---@param animate boolean
 local function applyText(fs, text, animate)
     local chat = addon.Chat
-    if fs._secretText then
-        fs._revealedText = nil
-    elseif animate then
+    if animate then
         chat:Reveal(fs, text)
     else
         fs._revealedText = text or ''
@@ -312,13 +315,13 @@ end
 --- Applies a channel/name label. New groups fade the label in; rebuilds snap it.
 ---@param fs FontString
 ---@param animate boolean
-local function applyHeader(fs, animate)
+local function applyHeader(fs, animate, protected)
     local chat = addon.Chat
     if animate then
         chat:FadeInText(fs)
     else
         chat:CancelTextFade(fs)
-        fs._fadedText = not fs._secretText and (fs:GetText() or '') or nil
+        fs._fadedText = not protected and not fs._secretText and (fs:GetText() or '') or nil
         fs:SetAlpha(1)
     end
 end
@@ -352,6 +355,19 @@ local function headerHeight(fs, fontSize)
     local height = fs:GetHeight()
     if isSecret(height) then return fontSize end
     return math.max(height or 0, fontSize)
+end
+
+local function measureProtectedLine(fs, size)
+    local height = fs:GetStringHeight()
+    if isSecret(height) or type(height) ~= 'number' or height <= 0 then
+        -- The client can render protected text, but may withhold its dimensions.
+        -- Use a one-line preview. The message menu can display the full text.
+        height = math.max(fs:GetLineHeight(), size)
+        fs:SetMaxLines(1)
+        fs:SetHeight(height)
+        fs._preview = true
+    end
+    return height
 end
 
 --- Renders one group widget and returns its height.
@@ -449,8 +465,9 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         g.identityMenu:SetPoint('BOTTOMRIGHT', g, 'TOPRIGHT', 0, -(messageTop - MSG_TOP_GAP))
         g.identityMenu:Show()
 
-        applyHeader(g.channel, animate ~= false)
-        applyHeader(g.name, animate ~= false)
+        local animateHeader = not first.protected and animate ~= false
+        applyHeader(g.channel, animateHeader, first.protected)
+        applyHeader(g.name, animateHeader, first.protected)
     else
         g.icon:Hide()
         g.iconBorder:Hide()
@@ -482,6 +499,7 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
     -- Measure every line against its complete text so the scroll geometry stays
     -- stable while the visible text is being revealed.
     local messageLeft = compactMode and hasIcon and (iconSize + iconGap) or 0
+    local lineGap = showsIdentity and LINE_GAP or 0
     local available = math.max(feed.width - PADDING * 2 - RIGHT_FADE_SPACE - messageLeft, 40)
     local msgFace, msgSize = feed.fonts.msg.face, feed.fonts.msg.size
     local messages = group.messages
@@ -494,36 +512,49 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         local msg = messages[i]
         local fs = acquireLine(g, i)
         chat:StyleLine(fs, msg, i == 1 and showsIdentity)
-        local text, face = chat:LanguagePresentation(msg, i, msgFace, msgSize)
-        g._lineTexts[i] = text
-        applyLineFont(fs, face, msgSize)
-        applyLineWidth(fs, available)
-        if fs._fixedTextHeight then
+        if fs._preview then
+            fs:SetMaxLines(0)
             fs:SetHeight(0)
-            fs._fixedTextHeight = nil
+            fs._preview = nil
         end
-        chat:SetTextPlain(fs, text)
-        local height = fs:GetHeight()
-        if isSecret(height) or (fs._secretText and height == nil) then
-            -- Reserve space for wrapping without reading the protected height.
-            height = math.max(fs:GetLineHeight(), msgSize) * SECRET_MESSAGE_LINES
-            fs:SetHeight(height)
-            fs._fixedTextHeight = true
+        applyLineWidth(fs, available)
+        if msg.protected then
+            applyLineFont(fs, msgFace, msgSize)
+            chat:SetTextPlain(fs, msg.text)
+            fs._revealedText = nil
+            g._lineTexts[i] = nil
+            g._lineHeights[i] = measureProtectedLine(fs, msgSize)
+            g._lineWidths[i] = textWidth(fs, available)
+        else
+            local text, face = chat:LanguagePresentation(msg, i, msgFace, msgSize)
+            g._lineTexts[i] = text
+            applyLineFont(fs, face, msgSize)
+            chat:SetTextPlain(fs, text)
+            local height
+            if showsIdentity then
+                height = fs:GetHeight()
+            else
+                height = fs:GetStringHeight()
+            end
+            if isSecret(height) or type(height) ~= 'number' or (not showsIdentity and height <= 0) then
+                height = msgSize
+            end
+            g._lineHeights[i] = height
+            g._lineWidths[i] = textWidth(fs, available)
         end
-        g._lineHeights[i] = height or msgSize
-        g._lineWidths[i] = textWidth(fs, available)
     end
 
     local heights = {}
     local suffixHeight = 0
     for i = messageCount, 1, -1 do
-        suffixHeight = suffixHeight + g._lineHeights[i] + LINE_GAP
+        suffixHeight = suffixHeight + g._lineHeights[i] + lineGap
         heights[i] = math.max(messageTopFor(0) + suffixHeight, hasIcon and (iconTopPad + iconSize) or 0)
     end
     g._metrics = {
         lastMessage = messageCount,
         heights = heights,
         messages = messages,
+        textOnly = not showsIdentity,
     }
 
     firstMessage = math.max(1, math.min(firstMessage or 1, messageCount))
@@ -541,12 +572,14 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         if lineAlphas then lineAlphas[i] = alpha end
         if historyVisible then alpha = 1 end
         if fs:GetAlpha() ~= alpha then fs:SetAlpha(alpha) end
-        applyText(fs, g._lineTexts[i], animate ~= false)
+        if not msg.protected then
+            applyText(fs, g._lineTexts[i], animate ~= false)
+        end
         fs:ClearAllPoints()
         fs:SetPoint('TOPLEFT', g, 'TOPLEFT', messageLeft, -y)
         g._lineOffsets[i] = y
         fs:Show()
-        y = y + g._lineHeights[i] + LINE_GAP
+        y = y + g._lineHeights[i] + lineGap
     end
 
     for i = 1, #g.lines do

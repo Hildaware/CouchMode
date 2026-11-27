@@ -61,7 +61,9 @@ end
 ---@param group ChatGroup
 ---@return boolean
 function chat:GroupShowsIdentity(group)
-    return true
+    local msg = group.messages[1]
+    return not msg.battlegroundSystem and not Sources.IsBattlegroundNotice(msg.event)
+        and not (msg.protected and msg.category == 'SYSTEM')
 end
 
 --- Applies the group's identity (name, channel, icon).
@@ -70,7 +72,11 @@ end
 ---@param feed table?
 ---@return boolean hasIcon  whether an icon was drawn
 function chat:StyleIdentity(g, msg, feed)
-    local name = msg.sender or msg.secretSender or (msg.category == 'SYSTEM' and 'System') or msg.type or ''
+    local name = msg.sender
+    if msg.protected then name = msg.displaySender end
+    if not isSecret(name) and not name then
+        name = (msg.category == 'SYSTEM' and 'System') or msg.type or ''
+    end
     local nameFont = feed and feed.fonts and feed.fonts.name
     local channelFont = feed and feed.fonts and feed.fonts.channel
     g.name:SetFont(nameFont and nameFont.face or addon.Media.ResolveFont(db().nameFontFace),
@@ -106,6 +112,10 @@ function chat:StyleIdentity(g, msg, feed)
     g.icon:Hide()
     g.iconBorder:Hide()
     g.spec:Hide()
+    if msg.protected then
+        g._iconKey = nil
+        return false
+    end
 
     local unit = self:ResolveUnit(msg)
     local displayId = msg.displayId

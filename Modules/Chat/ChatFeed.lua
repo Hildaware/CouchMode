@@ -573,6 +573,7 @@ function Feed:Layout(animate, snapshot, followBottom, fromOffset)
     for i = 1, #self.widgets do
         local g = self.widgets[i]
         if displayed[i] then
+            y = y + (plan.gapBefore[i] or 0)
             local targetY = -(spacerHeight + PADDING + y)
             local displayedHeight = g._metrics.heights[plan.firstByGroup[i]]
             local origin = snapshot[g]
@@ -583,7 +584,7 @@ function Feed:Layout(animate, snapshot, followBottom, fromOffset)
             else
                 Widgets.AnchorGroup(g, self.scrollChild, targetY)
             end
-            y = y + displayedHeight + GROUP_GAP
+            y = y + displayedHeight
             g:Show()
             Widgets.ApplyDisplayAlpha(g, historyVisible)
         end

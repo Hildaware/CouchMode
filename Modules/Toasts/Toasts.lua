@@ -137,10 +137,11 @@ function toasts:OnEnable()
     self:SnapshotMoney()
     self:InstallChatFilters()
 
+    self.registeredEvents = {}
     for _, event in ipairs(Sources.SUPPORT_EVENTS) do
         local handler = self.EVENT_HANDLERS[event]
-        if handler then
-            self:RegisterValidEvent(event, handler)
+        if handler and self:RegisterValidEvent(event, handler) then
+            self.registeredEvents[event] = true
         end
     end
 
@@ -150,6 +151,7 @@ end
 
 function toasts:OnDisable()
     self:ClearPresentationQueue()
+    self.registeredEvents = nil
     for _, event in ipairs(Sources.SUPPORT_EVENTS) do
         self:UnregisterEvent(event)
     end

@@ -84,8 +84,13 @@ end
 function chat:SetTextPlain(fs, text)
     self:CancelReveal(fs)
     local secret = isSecret(text)
-    if fs._secretText and not secret and fs.ClearText then fs:ClearText() end
+    local wasSecret = fs._secretText
     fs._secretText = secret
+    if secret then
+        fs:SetText(text)
+        return
+    end
+    if wasSecret and fs.ClearText then fs:ClearText() end
     fs:SetText(text or '')
 end
 
