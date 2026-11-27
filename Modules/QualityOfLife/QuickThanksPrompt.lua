@@ -121,7 +121,7 @@ function qol:RefreshQuickThanksBinding()
     frame.context:SetFont(font, 13, '')
     frame.context:SetText(active.preview and 'Someone buffed you' or (active.name .. ' buffed you'))
     frame.label:SetFont(font, 18, '')
-    frame.label:SetText(active.sent and 'Thanks!' or 'Say Thanks!')
+    frame.label:SetText(active.sent and 'Thanks!' or 'Thank them')
     frame.binding:SetShown(not active.sent)
     frame.bar:SetShown(not active.sent)
     -- Confirmation keeps the existing card width so it does not jump on send.
@@ -179,9 +179,12 @@ function qol:ShowQuickThanks(guid, name, preview, spellID, spellIcon)
             local getTexture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
             if getTexture then spellIcon = getTexture(spellID) end
         end
-        active = { guid = guid, name = name, participants = {}, preview = preview == true,
+        active = { guid = guid, name = name or 'Someone', targetName = preview ~= true and name or nil,
+            participants = {}, preview = preview == true,
             spellIcon = spellIcon or 134400, shownAt = now }
         self.quickThanksActive = active
+    elseif guid == active.guid and not active.targetName and name and not active.preview then
+        active.name, active.targetName = name, name
     end
     active.participants[guid] = true
     active.expires = now + PROMPT_DURATION

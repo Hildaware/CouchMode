@@ -53,7 +53,9 @@ function qol:QuickThanksCombatLogAvailable()
 end
 
 function qol:IsQuickThanksOutsider(guid, unit)
-    if not safe(guid, 'string') or guid == UnitGUID('player') or self.quickThanksGroup[guid] then return false end
+    if not safe(guid, 'string') or self.quickThanksGroup[guid] then return false end
+    local playerGUID = UnitGUID('player')
+    if isSecret(playerGUID) or guid == playerGUID then return false end
     if not guid:match('^Player%-') then return false end
     -- Check both memberships when a home party coexists with an instance
     -- group. Battleground teammates are in the instance party/raid. GUID
@@ -222,16 +224,29 @@ local function readBuffs()
     return buffs
 end
 
+local function getCasterName(guid, unit, name)
+    if not safe(unit, 'string') and UnitTokenFromGUID then unit = UnitTokenFromGUID(guid) end
+    if safe(unit, 'string') then
+        local unitGUID = UnitGUID(unit)
+        if safe(unitGUID, 'string') and unitGUID == guid then
+            local fullName = NameUtil and NameUtil.GetUnmodifiedUnitFullName or UnitName
+            local ok, targetName = pcall(fullName, unit)
+            if ok and safe(targetName, 'string') and targetName ~= '' then return targetName end
+        end
+    end
+    if safe(name, 'string') and name ~= '' then return name end
+    if GetPlayerInfoByGUID then
+        local ok, _, _, _, _, _, casterName = pcall(GetPlayerInfoByGUID, guid)
+        if ok and safe(casterName, 'string') and casterName ~= '' then return casterName end
+    end
+end
+
 function qol:OfferQuickThanksBuff(guid, name, aura)
     if aura.notified or not self:IsQuickThanksOutsider(guid, aura.sourceUnit) then return end
     if (self.quickThanksCooldowns[guid] or 0) > GetTime() then return end
-    if not safe(name, 'string') and safe(aura.sourceUnit, 'string') then name = UnitName(aura.sourceUnit) end
-    if not safe(name, 'string') and GetPlayerInfoByGUID then
-        local ok, _, _, _, _, _, casterName = pcall(GetPlayerInfoByGUID, guid)
-        if ok then name = casterName end
-    end
+    name = getCasterName(guid, aura.sourceUnit, name)
     aura.notified = true
-    self:ShowQuickThanks(guid, safe(name, 'string') and name or 'Someone', false, aura.spellID, aura.icon)
+    self:ShowQuickThanks(guid, name, false, aura.spellID, aura.icon)
 end
 
 function qol:MatchQuickThanksBuffs(detectChanges)
@@ -325,11 +340,17 @@ function qol:SendQuickThanks()
         self:DismissQuickThanks(true); return
     end
     if active.preview then self:ConfirmQuickThanks(); return end
-    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-    if not send then return end
     -- Send only in the binding/click hardware callback; guard repeated input
     -- while sending and while the confirmation remains visible.
     active.submitting = true
+    if active.targetName and Utils.TryPerformEmote('THANK', active.targetName) then
+        active.submitting = nil
+        if self.quickThanksActive == active then self:ConfirmQuickThanks() end
+        return
+    end
+
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if not send then active.submitting = nil; return end
     local ok, err = pcall(send, 'Thanks!', 'SAY')
     active.submitting = nil
     if not ok or err == false then
