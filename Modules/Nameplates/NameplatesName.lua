@@ -25,6 +25,16 @@ local function titleColor()
     return titleColorCache
 end
 
+function nameplates.getPlayerClassColor(unit)
+    local _, class = UnitClass(unit)
+    if not isSecret(class) then return class and RAID_CLASS_COLORS[class] end
+    if not C_ClassColor or not C_ClassColor.GetClassColor then return end
+
+    -- The native lookup accepts a secret token. Its RGB values can go straight to a widget.
+    local ok, color = pcall(C_ClassColor.GetClassColor, class)
+    if ok and not isSecret(color) then return color end
+end
+
 local function nameColor(unit)
     if UnitIsPlayer(unit) then
         local r, g, b = addon.TRPUtils.getRPColor(unit)
@@ -89,12 +99,13 @@ function nameplates.shouldShowName(unit)
         local class = UnitClassification(unit)
         if class == "rare" or class == "rareelite" or class == "worldboss" then return true end
     end
-    if UnitIsUnit(unit, "target") then return true end
-    if UnitIsUnit(unit, "softtarget") then return true end
-    if UnitIsUnit(unit, "mouseover") then return true end
-    if not nameplates.inCombat and UnitIsUnit(unit, "softfriend") then return true end
-    if UnitIsUnit(unit, "softenemy") then return true end
-    if UnitIsUnit(unit, "softinteract") then return true end
+    local isSameUnit = nameplates.isSameUnit
+    if isSameUnit(unit, "target") then return true end
+    if isSameUnit(unit, "softtarget") then return true end
+    if isSameUnit(unit, "mouseover") then return true end
+    if not nameplates.inCombat and isSameUnit(unit, "softfriend") then return true end
+    if isSameUnit(unit, "softenemy") then return true end
+    if isSameUnit(unit, "softinteract") then return true end
     if UnitIsQuestBoss(unit) then return true end
     return false
 end
@@ -164,7 +175,8 @@ end
 
 function nameplates.applyName(f, unit, plateType)
     local PlateType = nameplates.PlateType
-    local nameStr = UnitName(unit) or ""
+    local nameStr = UnitName(unit)
+    if type(nameStr) ~= "string" then nameStr = "" end
 
     local classification = UnitClassification(unit)
     local isRare = classification == "rare" or classification == "rareelite"
@@ -185,7 +197,12 @@ function nameplates.applyName(f, unit, plateType)
 
     -- Render names directly when the client protects them or the unit is a PvP opponent.
     if isSecret(nameStr) or isInstancedEnemyPlayer(unit) then
-        f.name:SetVertexColor(UnitSelectionColor(unit))
+        local color = UnitIsPlayer(unit) and nameplates.getPlayerClassColor(unit)
+        if color then
+            f.name:SetVertexColor(color.r, color.g, color.b)
+        else
+            f.name:SetVertexColor(UnitSelectionColor(unit))
+        end
         setNameText(f.name, nameStr)
         return
     end

@@ -61,37 +61,55 @@ end
 
 function nameplates.hideCast(f)
     f.cast:Hide()
-    f.cast.spellName:SetText("")
+    if f.cast.spellName.ClearText then
+        f.cast.spellName:ClearText()
+    else
+        f.cast.spellName:SetText("")
+    end
     f.cast.spellName:Hide()
     f.cast.shield:SetAlpha(0)
 end
 
 local function getCast(unitToken)
     local name, _, _, _, _, _, _, notInterruptible = UnitCastingInfo(unitToken)
-    if name then
+    if type(name) == "string" then
         return name, UnitCastingDuration(unitToken), false, notInterruptible
     end
     name, _, _, _, _, _, notInterruptible = UnitChannelInfo(unitToken)
-    if name then
+    if type(name) == "string" then
         return name, UnitChannelDuration(unitToken), true, notInterruptible
     end
 end
 
-function nameplates.updateCast(f, unitToken)
+local function nativeCastIsActive(f)
+    local uf = f.unitFrame
+    if not uf or uf:IsForbidden() then return false end
+    local castBar = uf.CastBarsContainer and uf.CastBarsContainer.castBar or uf.castBar
+    if not castBar or castBar:IsForbidden() then return false end
+
+    -- The native bar can stay shown for its finish animation after the cast ends.
+    local casting, channeling = castBar.casting, castBar.channeling
+    local active = (not isSecret(casting) and casting == true)
+        or (not isSecret(channeling) and channeling == true)
+    if not active then return false end
+    local shown = castBar:IsShown()
+    return not isSecret(shown) and shown
+end
+
+-- Returns true when Blizzard should render a player cast that CouchMode cannot time.
+function nameplates.updateCast(f, unitToken, castEvent)
     local name, castDuration, isChannel, notInterruptible
-    if UnitIsPlayer(unitToken) then
-        local allowed
+    local isPlayer = UnitIsPlayer(unitToken)
+    local allowed = true
+    if isPlayer then
         allowed, name, castDuration, isChannel, notInterruptible = pcall(getCast, unitToken)
-        if not allowed then
-            nameplates.hideCast(f)
-            return
-        end
     else
         name, castDuration, isChannel, notInterruptible = getCast(unitToken)
     end
-    if not name or not castDuration or isSecret(castDuration) then
+    local casting = allowed and type(name) == "string"
+    if not casting or isSecret(castDuration) or not castDuration then
         nameplates.hideCast(f)
-        return
+        return isPlayer and ((castEvent and (not allowed or casting)) or nativeCastIsActive(f))
     end
     if type(notInterruptible) ~= "boolean" then notInterruptible = false end
     applycastStyle(f, isChannel, notInterruptible)
@@ -101,4 +119,5 @@ function nameplates.updateCast(f, unitToken)
     f.cast.spellName:SetText(name)
     f.cast.spellName:Show()
     f.cast:Show()
+    return false
 end

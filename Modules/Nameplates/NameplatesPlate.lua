@@ -23,12 +23,29 @@ local playerIsDK = (PLAYER_CLASS == "DEATHKNIGHT")
 -- Shared table reference set by NameplatesFrame.lua — mutations are visible here.
 local active = nameplates.active
 local pendingAdds = {}
+local inBattleground = false
+local friendlyCVars = {
+    "nameplateShowFriendlyPlayers",
+    "nameplateShowFriendlyNPCs",
+    "UnitNameFriendlyPlayerName",
+}
+local battlegroundCVars = {
+    "nameplateShowOnlyNameForFriendlyPlayerUnits",
+    "nameplateUseClassColorForFriendlyPlayerUnitNames",
+}
+local savedFriendlyCVars
+local savedBattlegroundCVars
 local visibilityEvents = {
     "UNIT_FLAGS",
     "UNIT_PHASE",
     "UNIT_CONNECTION",
     "UNIT_TARGETABLE_CHANGED",
     "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED",
+}
+local empowerEvents = {
+    UNIT_SPELLCAST_EMPOWER_START = "OnCastStart",
+    UNIT_SPELLCAST_EMPOWER_UPDATE = "OnCastStart",
+    UNIT_SPELLCAST_EMPOWER_STOP = "OnCastStop",
 }
 local inCombat = UnitAffectingCombat("player") == true
 nameplates.inCombat = inCombat
@@ -37,19 +54,22 @@ nameplates.inCombat = inCombat
 
 --#region ── Unit queries ─────────────────────────────────────────────────────
 
+local canCompareUnitTokens = C_Secrets and C_Secrets.CanCompareUnitTokens
+
+local function isSameUnit(unit, other)
+    if canCompareUnitTokens and not canCompareUnitTokens(unit, other) then return false end
+    local matches = UnitIsUnit(unit, other)
+    return not isSecret(matches) and matches == true
+end
+nameplates.isSameUnit = isSameUnit
+
 -- Returns true when the unit is actively fighting the player specifically:
 -- either targeting the player, or the player has threat on it (has hit/healed).
 local function isEngagedWithPlayer(unit)
     if nameplates.isInInstance() then return true end
-    local targetsPlayer = UnitIsUnit(unit .. "target", "player")
-    if not isSecret(targetsPlayer) and targetsPlayer then return true end
+    if isSameUnit(unit .. "target", "player") then return true end
     local threat = UnitThreatSituation("player", unit)
     return not isSecret(threat) and threat ~= nil
-end
-
-local function isSameUnit(unit, other)
-    local matches = UnitIsUnit(unit, other)
-    return not isSecret(matches) and matches == true
 end
 
 local function isSelected(unit)
@@ -69,13 +89,21 @@ local function getLayoutType(unit)
     return PlateType.NameOnly
 end
 
+local function isBattlegroundFriendlyPlayer(unit)
+    return inBattleground and UnitIsPlayer(unit) and UnitIsFriend("player", unit)
+end
+
 --#endregion
 
 --#region ── Per-frame updates ────────────────────────────────────────────────
 
 local function updateAlpha(f, unit)
+    if f.nativeHealth or f.nativeCast then
+        f:SetAlpha(0)
+        return
+    end
     local dimmed = inCombat
-        and not isSelected(unit)
+        and not f.isSelected
         and UnitCanAttack("player", unit)
     f:SetAlpha(dimmed and 0.5 or 1.0)
 end
@@ -118,8 +146,7 @@ end
 
 local function updateBarColor(f, unit)
     if UnitIsPlayer(unit) then
-        local _, class = UnitClass(unit)
-        local c = not isSecret(class) and class and RAID_CLASS_COLORS[class]
+        local c = nameplates.getPlayerClassColor(unit)
         if c then
             f.bar.fill:SetStatusBarColor(c.r, c.g, c.b)
         else
@@ -152,26 +179,48 @@ local function updateBarColor(f, unit)
     f.bar.fill:SetStatusBarColor(THREAT_COLOR_SAFE[1], THREAT_COLOR_SAFE[2], THREAT_COLOR_SAFE[3])
 end
 
+local function getBasicHealth(unit)
+    return UnitHealth(unit), UnitHealthMax(unit)
+end
+
 local function updateHealth(f, unit)
+    local calc = f.bar._calc
+    local hasPrediction = true
     if UnitIsPlayer(unit) then
         -- Some PvP unit tokens are rejected before the API can return display values.
-        if not pcall(UnitGetDetailedHealPrediction, unit, nil, f.bar._calc) then return false end
+        hasPrediction = pcall(UnitGetDetailedHealPrediction, unit, nil, calc)
     else
-        UnitGetDetailedHealPrediction(unit, nil, f.bar._calc)
+        UnitGetDetailedHealPrediction(unit, nil, calc)
     end
 
-    f.bar._calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.WithAbsorbs)
-    local max = f.bar._calc:GetMaximumHealth()
-    local absorbs = f.bar._calc:GetDamageAbsorbs()
-    if type(max) ~= "number" or type(absorbs) ~= "number" then return false end
-    f.bar.absorb:SetMinMaxValues(0, max)
-    f.bar.absorb:SetValue(absorbs)
+    local hp, max, absorbs
+    if hasPrediction then
+        calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.WithAbsorbs)
+        max = calc:GetMaximumHealth()
+        absorbs = calc:GetDamageAbsorbs()
+        calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.Default)
+        hp = calc:GetCurrentHealth()
+        if type(max) ~= "number" or type(absorbs) ~= "number" then
+            max = calc:GetMaximumHealth()
+            absorbs = nil
+        end
+    end
 
-    f.bar._calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.Default)
-    local hp = f.bar._calc:GetCurrentHealth()
-    if type(hp) ~= "number" then return false end
+    if type(hp) ~= "number" or type(max) ~= "number" then
+        local allowed
+        allowed, hp, max = pcall(getBasicHealth, unit)
+        if not allowed or type(hp) ~= "number" or type(max) ~= "number" then return false end
+        absorbs = nil
+    end
+
     f.bar.fill:SetMinMaxValues(0, max, Enum.StatusBarInterpolation.ExponentialEaseOut)
     f.bar.fill:SetValue(hp, Enum.StatusBarInterpolation.ExponentialEaseOut)
+    local hasAbsorbs = type(absorbs) == "number"
+    f.bar.absorb:SetShown(hasAbsorbs)
+    if hasAbsorbs then
+        f.bar.absorb:SetMinMaxValues(0, max)
+        f.bar.absorb:SetValue(absorbs)
+    end
     return true
 end
 
@@ -235,23 +284,48 @@ local function hidePlate(unitToken)
     nameplates.release(f)
 end
 
+local function applyPlateVisibility(f, unitToken)
+    local np = f:GetParent()
+    local uf = f.unitFrame
+    if not np or np:IsForbidden() or not uf or uf:IsForbidden() or uf ~= np.UnitFrame then
+        hidePlate(unitToken)
+        return false
+    end
+
+    updateAlpha(f, unitToken)
+    if f.nativeHealth or f.nativeCast then
+        nameplates.unlockUnitFrame(uf, f)
+    else
+        nameplates.lockUnitFrame(uf, f)
+    end
+    return true
+end
+
 local function refreshBar(f, unitToken)
     local PlateType = nameplates.PlateType
     local plateType = getLayoutType(unitToken)
     f.plateType = plateType
-    f.bar:SetShown(plateType == PlateType.Full)
+    local full = plateType == PlateType.Full
+    f.nativeHealth = full and not updateHealth(f, unitToken)
+    f.bar:SetShown(full and not f.nativeHealth)
+    if f.nativeHealth then
+        f.nativeCast = nil
+        if f.cast then nameplates.hideCast(f) end
+        return
+    end
+
     nameplates.applyLayout(f, plateType)
     nameplates.applyName(f, unitToken, plateType)
-    if plateType == PlateType.Full then
+    if full then
         nameplates.ensureCombatFrames(f)
-        if not updateHealth(f, unitToken) then return false end
         updateBarColor(f, unitToken)
-        nameplates.updateCast(f, unitToken)
+        f.nativeCast = nameplates.updateCast(f, unitToken)
         nameplates.refreshAuras(f, unitToken)
         nameplates.refreshCC(f, unitToken)
         nameplates.updatePower(f, unitToken)
         f.roleIcon:Hide()
     else
+        f.nativeCast = nil
         if f.cast then
             nameplates.hideCast(f)
             nameplates.hidePower(f)
@@ -279,12 +353,12 @@ local function refreshBar(f, unitToken)
             f.cc:SetPoint("LEFT", f.name, "RIGHT", 4, 0)
         end
     end
-    return true
 end
 
 local function refreshPlate(f, unitToken)
     local np = f:GetParent()
-    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then
+    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden()
+        or isBattlegroundFriendlyPlayer(unitToken) then
         hidePlate(unitToken)
         return false
     end
@@ -296,7 +370,6 @@ local function refreshPlate(f, unitToken)
     f.isSelected = selected
     f:SetScale(selected and 1.0 or DIMMED_SCALE)
     f:SetFrameStrata(selected and "HIGH" or "MEDIUM")
-    updateAlpha(f, unitToken)
     local hasQuest = nameplates.isQuestUnit(unitToken)
     f.showName = nameplates.shouldShowName(unitToken)
     f.questIcon:SetShown(hasQuest)
@@ -305,18 +378,15 @@ local function refreshPlate(f, unitToken)
     nameplates.applyMusicIcon(f, unitToken)
     updateMark(f, unitToken)
     updateElite(f, unitToken)
-    if not refreshBar(f, unitToken) then
-        hidePlate(unitToken)
-        return false
-    end
-    nameplates.lockUnitFrame(f.unitFrame, f)
-    return true
+    refreshBar(f, unitToken)
+    return applyPlateVisibility(f, unitToken)
 end
 
 local function showPlate(unitToken, np)
     -- The native driver acquires UnitFrame during NAME_PLATE_UNIT_ADDED.
     -- Our event handler can run before that setup has finished.
-    if np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then return false end
+    if np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden()
+        or isBattlegroundFriendlyPlayer(unitToken) then return false end
 
     local f = active[unitToken]
     if not f then
@@ -360,7 +430,7 @@ local function refreshInteractionState()
         local plateType = getLayoutType(unitToken)
         local selectionChanged = selected ~= f.isSelected
 
-        if plateType ~= f.plateType then
+        if plateType ~= f.plateType or (selectionChanged and (f.nativeHealth or f.nativeCast)) then
             refreshPlate(f, unitToken)
         else
             if selectionChanged then
@@ -392,16 +462,40 @@ local function refreshInteractionState()
     end
 end
 
+local function saveCVars(names)
+    local values = {}
+    for _, name in ipairs(names) do values[name] = GetCVar(name) end
+    return values
+end
+
+local function restoreCVars(values)
+    if not values then return end
+    for name, value in pairs(values) do SetCVar(name, value) end
+end
+
+local function restoreFriendlyVisibility()
+    restoreCVars(savedBattlegroundCVars)
+    restoreCVars(savedFriendlyCVars)
+    savedBattlegroundCVars = nil
+    savedFriendlyCVars = nil
+end
+
 local function applyFriendlyVisibility()
-    if nameplates.isInInstance() then
-        SetCVar("nameplateShowFriendlyPlayers", 0)
-        SetCVar("nameplateShowFriendlyNPCs", 0)
-        SetCVar("UnitNameFriendlyPlayerName", 1)
-    else
-        SetCVar("nameplateShowFriendlyPlayers", 1)
-        SetCVar("nameplateShowFriendlyNPCs", 1)
-        SetCVar("UnitNameFriendlyPlayerName", 0)
+    local inInstance, instanceType = IsInInstance()
+    inBattleground = inInstance and instanceType == "pvp"
+    if inBattleground then
+        savedBattlegroundCVars = savedBattlegroundCVars or saveCVars(battlegroundCVars)
+        for name in pairs(savedBattlegroundCVars) do SetCVar(name, 1) end
+    elseif savedBattlegroundCVars then
+        restoreCVars(savedBattlegroundCVars)
+        savedBattlegroundCVars = nil
     end
+
+    local instanced = nameplates.isInInstance()
+    SetCVar("nameplateShowFriendlyPlayers", (not instanced or inBattleground) and 1 or 0)
+    SetCVar("nameplateShowFriendlyNPCs", instanced and 0 or 1)
+    local nativeFriends = inBattleground and GetCVar("nameplateShowFriendlyPlayers") == "1"
+    SetCVar("UnitNameFriendlyPlayerName", (instanced and not nativeFriends) and 1 or 0)
 end
 
 --#endregion
@@ -416,6 +510,7 @@ function nameplates:OnEnable()
 
     SetCVar("nameplateSelectedScale", 1.0)
     SetCVar("nameplateOccludedAlphaMult", addon.db.profile.nameplates.occludedAlpha)
+    savedFriendlyCVars = saveCVars(friendlyCVars)
     applyFriendlyVisibility()
     -- The native driver can run before or after our AceEvent listener. Its
     -- post-hook is the point at which the pooled UnitFrame is fully assigned.
@@ -441,6 +536,7 @@ function nameplates:OnEnable()
         self:RegisterMessage("MusicianSongStop", function() if nameplates:IsEnabled() then refreshAll() end end)
     end
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
+    self:RegisterEvent("PLAYER_LOGOUT", restoreFriendlyVisibility)
     self:RegisterEvent("NAME_PLATE_UNIT_ADDED", "OnUnitAdded")
     self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "OnUnitRemoved")
     self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnInteractionChanged")
@@ -470,12 +566,15 @@ function nameplates:OnEnable()
     self:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP", "OnCastStop")
     self:RegisterEvent("UNIT_SPELLCAST_DELAYED", "OnCastStart")
     self:RegisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "OnCastStart")
+    for event, handler in pairs(empowerEvents) do
+        if addon.Utils.EventExists(event) then self:RegisterEvent(event, handler) end
+    end
     self:RegisterEvent("UNIT_CLASSIFICATION_CHANGED", "OnClassificationChanged")
     self:RegisterEvent("GROUP_ROSTER_UPDATE", function() nameplates.rebuildPartyGUIDs() end)
     nameplates.rebuildPartyGUIDs()
     self:RegisterEvent("UNIT_AURA", "OnUnitAura")
     if addon.Utils.EventExists("ADDON_RESTRICTION_STATE_CHANGED") then
-        self:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", "OnAuraRestrictionsChanged")
+        self:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", "OnRestrictionsChanged")
     end
     self:RegisterEvent("UNIT_TARGET", "OnUnitEngagement")
     self:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE", "OnUnitEngagement")
@@ -493,7 +592,12 @@ function nameplates:OnEnable()
 end
 
 function nameplates:OnEnteringWorld()
+    local wasInBattleground = inBattleground
     applyFriendlyVisibility()
+    if wasInBattleground ~= inBattleground then
+        refreshAll()
+        attachVisiblePlates()
+    end
 end
 
 function nameplates:OnUnitAdded(_, unitToken)
@@ -562,7 +666,13 @@ end
 
 function nameplates:OnUnitHealth(_, unitToken)
     local f = active[unitToken]
-    if f and f.bar:IsShown() and not updateHealth(f, unitToken) then hidePlate(unitToken) end
+    if f and f.bar:IsShown() and not updateHealth(f, unitToken) then
+        f.nativeHealth = true
+        f.nativeCast = nil
+        f.bar:Hide()
+        nameplates.hideCast(f)
+        applyPlateVisibility(f, unitToken)
+    end
 end
 
 function nameplates:OnClassificationChanged(_, unitToken)
@@ -570,14 +680,12 @@ function nameplates:OnClassificationChanged(_, unitToken)
     if f then refreshPlate(f, unitToken) end
 end
 
-function nameplates:OnAuraRestrictionsChanged()
+function nameplates:OnRestrictionsChanged()
     -- This event fires before an activating restriction is enforced. Wait
     -- until dispatch completes before checking which plates can be styled.
     C_Timer.After(0, function()
         if not nameplates:IsEnabled() then return end
-        for unitToken in pairs(active) do
-            nameplates:OnUnitAura(nil, unitToken)
-        end
+        refreshAll()
         attachVisiblePlates()
     end)
 end
@@ -605,33 +713,42 @@ function nameplates:OnUnitEngagement(_, unitToken)
     local plateType = getLayoutType(unitToken)
     if plateType ~= f.plateType then
         refreshPlate(f, unitToken)
-    elseif plateType == nameplates.PlateType.Full then
+    elseif plateType == nameplates.PlateType.Full and not f.nativeHealth then
         updateBarColor(f, unitToken)
     end
 end
 
 function nameplates:OnCastStart(_, unitToken)
     local f = active[unitToken]
-    if f and f.bar:IsShown() then nameplates.updateCast(f, unitToken) end
+    if f and f.bar:IsShown() then
+        local nativeCast = nameplates.updateCast(f, unitToken, true)
+        if nativeCast ~= f.nativeCast then
+            f.nativeCast = nativeCast
+            applyPlateVisibility(f, unitToken)
+        end
+    end
 end
 
 function nameplates:OnCastStop(_, unitToken)
     local f = active[unitToken]
-    if f and f.cast then nameplates.hideCast(f) end
+    if not f or not f.cast then return end
+    nameplates.hideCast(f)
+    if f.nativeCast then
+        f.nativeCast = nil
+        applyPlateVisibility(f, unitToken)
+    end
 end
 
 function nameplates:OnPlayerPower()
     local np = C_NamePlate.GetNamePlateForUnit("target")
-    if np then
-        ---@diagnostic disable-next-line: undefined-field
-        local unitToken = np.UnitFrame and np.UnitFrame.unit
-        if unitToken then
-            local f = active[unitToken]
-            if f and f.bar:IsShown() then
-                nameplates.updatePower(f, unitToken)
-            end
-        end
-    end
+    if not np or np:IsForbidden() then return end
+    ---@diagnostic disable-next-line: undefined-field
+    local uf = np.UnitFrame
+    if not uf or uf:IsForbidden() then return end
+    local unitToken = uf.unit
+    if type(unitToken) ~= "string" or isSecret(unitToken) then return end
+    local f = active[unitToken]
+    if f and f.bar:IsShown() then nameplates.updatePower(f, unitToken) end
 end
 
 function nameplates:OnUnitStateChanged(_, unitToken)
@@ -654,6 +771,7 @@ end
 function nameplates:OnDisable()
     SetCVar("nameplateSelectedScale", 1.2)
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    self:UnregisterEvent("PLAYER_LOGOUT")
     self:UnregisterEvent("NAME_PLATE_UNIT_ADDED")
     self:UnregisterEvent("NAME_PLATE_UNIT_REMOVED")
     self:UnregisterEvent("PLAYER_TARGET_CHANGED")
@@ -682,6 +800,7 @@ function nameplates:OnDisable()
     self:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
     self:UnregisterEvent("UNIT_SPELLCAST_DELAYED")
     self:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE")
+    for event in pairs(empowerEvents) do self:UnregisterEvent(event) end
     self:UnregisterEvent("UNIT_CLASSIFICATION_CHANGED")
     self:UnregisterEvent("GROUP_ROSTER_UPDATE")
     self:UnregisterEvent("UNIT_AURA")
@@ -700,6 +819,8 @@ function nameplates:OnDisable()
         nameplates.release(f)
     end
     wipe(active)
+    restoreFriendlyVisibility()
+    inBattleground = false
     nameplates.wipeQuestCache()
 end
 

@@ -5,6 +5,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 
 ---@class NameplatesModule: AceModule
 local nameplates = addon:GetModule('Nameplates')
+local isSecret = addon.Utils.IsSecretValue
 
 function nameplates.buildPowerFrame(f)
     local PIP_W = nameplates.PIP_W
@@ -65,7 +66,7 @@ function nameplates.updatePower(f, unitToken)
     local PIP_GAP = nameplates.PIP_GAP
     local PIP_MAX = nameplates.PIP_MAX
 
-    if not UnitIsUnit(unitToken, "target") then
+    if not nameplates.isSameUnit(unitToken, "target") then
         f.power:Hide()
         return
     end
@@ -90,7 +91,8 @@ function nameplates.updatePower(f, unitToken)
         return
     end
 
-    if maxPower <= 0 then
+    if isSecret(current) or isSecret(maxPower)
+        or type(current) ~= "number" or type(maxPower) ~= "number" or maxPower <= 0 then
         f.power:Hide()
         return
     end

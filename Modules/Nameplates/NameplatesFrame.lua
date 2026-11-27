@@ -32,12 +32,11 @@ local function lockUnitFrame(uf, owner)
 end
 
 local function unlockUnitFrame(uf, owner)
-    if not uf or uf:IsForbidden() then return end
     -- Blizzard pools these independently of the base nameplate. An old
     -- plate's teardown must not restore a frame acquired by a newer owner.
-    if hookedUFs[uf] ~= owner then return end
+    if not uf or hookedUFs[uf] ~= owner then return end
     hookedUFs[uf] = nil
-    uf:SetAlpha(1)
+    if not uf:IsForbidden() then uf:SetAlpha(1) end
 end
 
 nameplates.lockUnitFrame = lockUnitFrame
@@ -142,6 +141,8 @@ local function release(f)
         f.layoutTween = nil
     end
     f.plateType = nil
+    f.nativeHealth = nil
+    f.nativeCast = nil
     f.isSelected = nil
     f.showName = nil
     f:SetAlpha(1.0)
@@ -158,10 +159,7 @@ local function release(f)
     f.bar:Hide()
     f.bar.absorb:SetValue(0)
     if f.cast then
-        f.cast:Hide()
-        f.cast.spellName:SetText("")
-        f.cast.spellName:Hide()
-        f.cast.shield:SetAlpha(0)
+        nameplates.hideCast(f)
         nameplates.hideAuras(f)
         nameplates.hideCC(f)
         nameplates.hidePower(f)
