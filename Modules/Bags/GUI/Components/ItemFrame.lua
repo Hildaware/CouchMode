@@ -21,6 +21,12 @@ local rowStyle   = addon.Components.ItemRow
 
 local Masque     = LibStub('Masque', true)
 
+local NAME_VERTICAL_PADDING = 2
+local NAME_LINE_GAP = 1
+local NAME_RIGHT_PADDING = 4
+local SET_FONT_SCALE = 0.8
+local setNameLayout
+
 ---@class ItemButton : Button
 ---@field NewItemTexture Texture
 ---@field BattlepayItemTexture Texture
@@ -51,11 +57,11 @@ local Masque     = LibStub('Masque', true)
 ---@field itemButton ItemButton
 ---@field icon ItemIconButton
 ---@field name FontString
+---@field setText FontString
 ---@field ilvl FontString
 ---@field reqlvl FontString
 ---@field value FontString
 ---@field isItem boolean
----@field index number
 
 ---@class ListItem
 ---@field widget ItemRow
@@ -71,8 +77,50 @@ function itemFrame:OnInitialize()
     -- CatalogView owns pools so inventory, bank, and future catalogs stay isolated.
 end
 
+local function getSetNameLayout(frame, fontPath, fontSize, rowHeight)
+    local maxNameSize = math.max(1, math.floor(fontSize))
+    local scale = frame:GetEffectiveScale()
+    if setNameLayout and setNameLayout.fontPath == fontPath and setNameLayout.maxNameSize == maxNameSize
+        and setNameLayout.rowHeight == rowHeight and setNameLayout.scale == scale then
+        return setNameLayout
+    end
+
+    local available = rowHeight - 2 * NAME_VERTICAL_PADDING - NAME_LINE_GAP
+    local nameSize = maxNameSize
+    local setSize, nameHeight, setHeight
+    -- Measure the selected face at each size. Its line height can differ from
+    -- the requested font size and can round differently at the current UI scale.
+    while true do
+        setSize = math.max(1, math.floor(nameSize * SET_FONT_SCALE + 0.5))
+        frame.name:SetFont(fontPath, nameSize)
+        frame.setText:SetFont(fontPath, setSize)
+        nameHeight = math.ceil(frame.name:GetLineHeight())
+        setHeight = math.ceil(frame.setText:GetLineHeight())
+        if nameHeight + setHeight <= available or nameSize == 1 then break end
+        nameSize = nameSize - 1
+    end
+
+    setNameLayout = {
+        fontPath = fontPath,
+        maxNameSize = maxNameSize,
+        rowHeight = rowHeight,
+        scale = scale,
+        nameSize = nameSize,
+        setSize = setSize,
+        nameY = (setHeight + NAME_LINE_GAP) / 2,
+        setY = -(nameHeight + NAME_LINE_GAP) / 2,
+    }
+    return setNameLayout
+end
+
+local function anchorNameLine(text, container, y)
+    text:ClearAllPoints()
+    text:SetPoint('LEFT', container, 'LEFT', 0, y)
+    text:SetPoint('RIGHT', container, 'RIGHT', -NAME_RIGHT_PADDING, y)
+end
+
 ---@param item Item
----@param offset number
+---@param offset number Vertical offset in the catalog
 ---@param parent Frame
 function itemFrame.proto:Build(item, offset, parent)
     self.item = item
@@ -88,7 +136,8 @@ function itemFrame.proto:Build(item, offset, parent)
     rowStyle.SetGeometry(frame, itemWidth, itemHeight,
         session.Settings.Defaults.Columns.Icon * columnScale)
     frame:ClearAllPoints()
-    frame:SetPoint('TOP', 0, -((offset - 1) * itemHeight))
+    frame:SetPoint('TOP', parent, 'TOP', 0, -offset)
+    self.height = itemHeight
 
     local tooltipOwner = GameTooltip:GetOwner()
 
@@ -159,28 +208,23 @@ function itemFrame.proto:Build(item, offset, parent)
     end
 
     frame.nameContainer:SetSize(session.Settings.Defaults.Columns.Name * columnScale, itemHeight)
+    frame.name:SetText(nameString)
+    frame.name:SetTextColor(r, g, b)
 
-    if item.setName ~= '' then
-        frame.nameWithSet:Show()
-        frame.nameWithSet:SetText(nameString)
-        frame.nameWithSet:SetTextColor(r, g, b)
-        frame.nameWithSet:SetFont(font.path, fontSize)
-        frame.setText:Show()
+    local hasSet = item.setName and item.setName ~= ''
+    if hasSet then
         frame.setText:SetText('Set: ' .. item.setName)
-        frame.setText:SetFont(font.path, fontSize)
-
-        frame.name:Hide()
+        local layout = getSetNameLayout(frame, font.path, fontSize, itemHeight)
+        frame.name:SetFont(font.path, layout.nameSize)
+        frame.setText:SetFont(font.path, layout.setSize)
+        anchorNameLine(frame.name, frame.nameContainer, layout.nameY)
+        anchorNameLine(frame.setText, frame.nameContainer, layout.setY)
     else
-        frame.nameWithSet:Hide()
-        frame.setText:Hide()
-        frame.name:Show()
-
-        frame.name:SetText(nameString)
-        frame.name:SetTextColor(r, g, b)
         frame.name:SetFont(font.path, fontSize)
+        anchorNameLine(frame.name, frame.nameContainer, 0)
+        frame.setText:SetText('')
     end
-
-    -- frame.type:SetTexture(CB.U.GetCategoyIcon(item.type))
+    frame.setText:SetShown(hasSet == true)
 
     frame.ilvlContainer:SetSize(session.Settings.Defaults.Columns.Ilvl * columnScale, itemHeight)
     if item.type == Enum.ItemClass.Armor or item.type == Enum.ItemClass.Weapon
@@ -206,8 +250,6 @@ function itemFrame.proto:Build(item, offset, parent)
     else
         frame.value:SetText('')
     end
-
-    frame.index = offset
 
     if bags.status.visitingWarbank and not item.isAccountBankable then
         frame.itemButton.Desaturate:Show()
@@ -251,16 +293,8 @@ end
 function itemFrame:_DoCreate()
     local i = setmetatable({}, { __index = itemFrame.proto })
 
-    local font = database:GetFont()
-    local itemHeight = database:GetItemViewHeight()
-    local itemWidth = database:GetInventoryViewWidth()
-    local columnScale = utils:GetColumnScale()
-    local fontSize = rowStyle.GetFontSize(itemWidth, itemHeight)
-
     ---@class ItemRow
     local f = rowStyle.Create(UIParent)
-    rowStyle.SetGeometry(f, itemWidth, itemHeight,
-        session.Settings.Defaults.Columns.Icon * columnScale)
     f.itemButton:HookScript('OnLeave', function(s)
         s.NewTexture:Hide()
         if i.item ~= nil then
@@ -311,52 +345,29 @@ function itemFrame:_DoCreate()
 
     local name = CreateFrame('Frame', nil, f)
     name:SetPoint('LEFT', iconSpace, 'RIGHT', 8, 0)
-    name:SetHeight(itemHeight)
-    name:SetWidth(session.Settings.Defaults.Columns.Name * columnScale)
-
-    local nameOnlyText = name:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-    nameOnlyText:SetAllPoints(name)
-    nameOnlyText:SetJustifyH('LEFT')
-    nameOnlyText:SetFont(font.path, fontSize)
 
     local nameText = name:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-    nameText:SetPoint('BOTTOMLEFT', name, 'LEFT', 0, 2)
     nameText:SetJustifyH('LEFT')
-    nameText:SetFont(font.path, fontSize)
+    nameText:SetMaxLines(1)
+    nameText:SetWordWrap(false)
 
     local setText = name:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-    setText:SetPoint('TOPLEFT', name, 'LEFT', 0, -2)
     setText:SetJustifyH('LEFT')
-    setText:SetFont(font.path, fontSize)
+    setText:SetMaxLines(1)
+    setText:SetWordWrap(false)
 
     f.nameContainer = name
-    f.name = nameOnlyText
+    f.name = nameText
     f.setText = setText
-    f.nameWithSet = nameText
 
     --#endregion
-
-    -- type
-    -- local type = CreateFrame('Frame', nil, f)
-    -- type:SetPoint('LEFT', name, 'RIGHT')
-    -- type:SetHeight(CB.Settings.Defaults.Sections.ListItemHeight)
-    -- type:SetWidth(CB.Settings.Defaults.Columns.Category)
-
-    -- local typeTex = type:CreateTexture(nil, 'ARTWORK')
-    -- typeTex:SetPoint('CENTER', type, 'CENTER')
-    -- typeTex:SetSize(24, 24)
-
-    -- f.type = typeTex
 
     -- ilvl
     local ilvl = CreateFrame('Frame', nil, f)
     ilvl:SetPoint('LEFT', name, 'RIGHT')
-    ilvl:SetHeight(itemHeight)
-    ilvl:SetWidth(session.Settings.Defaults.Columns.Ilvl * columnScale)
     local ilvlText = ilvl:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
     ilvlText:SetAllPoints(ilvl)
     ilvlText:SetJustifyH('CENTER')
-    ilvlText:SetFont(font.path, fontSize)
 
     f.ilvlContainer = ilvl
     f.ilvl = ilvlText
@@ -364,12 +375,9 @@ function itemFrame:_DoCreate()
     -- reqlvl
     local reqlvl = CreateFrame('Frame', nil, f)
     reqlvl:SetPoint('LEFT', ilvl, 'RIGHT')
-    reqlvl:SetHeight(itemHeight)
-    reqlvl:SetWidth(session.Settings.Defaults.Columns.ReqLvl * columnScale)
     local reqlvlText = reqlvl:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
     reqlvlText:SetAllPoints(reqlvl)
     reqlvlText:SetJustifyH('CENTER')
-    reqlvlText:SetFont(font.path, fontSize)
 
     f.reqlvlContainer = reqlvl
     f.reqlvl = reqlvlText
@@ -377,12 +385,9 @@ function itemFrame:_DoCreate()
     -- value
     local value = CreateFrame('Frame', nil, f)
     value:SetPoint('LEFT', reqlvl, 'RIGHT')
-    value:SetHeight(itemHeight)
-    value:SetWidth(session.Settings.Defaults.Columns.Value * columnScale)
     local valueText = value:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
     valueText:SetAllPoints(value)
     valueText:SetJustifyH('RIGHT')
-    valueText:SetFont(font.path, fontSize)
 
     f.valueContainer = value
     f.value = valueText
@@ -411,10 +416,8 @@ function itemFrame:CreateRenderer()
         create = function()
             local component = self:Create()
             component.frame = component.widget
-            component.height = database:GetItemViewHeight()
             function component:bind(item, offset, parent)
-                self:Build(item, math.floor(offset / database:GetItemViewHeight()) + 1, parent)
-                self.height = database:GetItemViewHeight()
+                self:Build(item, offset, parent)
             end
             function component:reset() self:Clear() end
             return component
