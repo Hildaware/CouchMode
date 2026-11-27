@@ -78,10 +78,14 @@ end
 ---@param msg ChatMessage
 ---@return boolean
 function chat:IsEnabledInBlizzardGeneral(msg)
+    local event = msg.event
+    -- Instance group chat belongs in CouchMode's Group filter even if the
+    -- corresponding Blizzard message group is assigned to a different tab.
+    if event == 'CHAT_MSG_INSTANCE_CHAT' or event == 'CHAT_MSG_INSTANCE_CHAT_LEADER' then return true end
+
     local frame = _G.ChatFrame1
     if not frame or type(frame.ContainsMessageGroup) ~= 'function' then return true end
 
-    local event = msg.event
     local isChannel = event == 'CHAT_MSG_CHANNEL' or event == 'CHAT_MSG_COMMUNITIES_CHANNEL'
     if not isChannel then
         local groups = getMessageGroupsByEvent()[event]
