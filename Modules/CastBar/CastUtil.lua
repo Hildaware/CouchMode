@@ -16,21 +16,24 @@ addon.CastUtil = {}
 local CastUtil = addon.CastUtil
 local isSecret = addon.Utils.IsSecretValue
 
---- Returns the player's cast timing, cast GUID (for non-channels), and empower stage count.
+--- Returns the player's cast label, icon, timing, cast GUID, and empower stage count.
 function CastUtil.GetCastInfo(isChannel)
-    local name, _, texture, startTimeMS, endTimeMS, castGUID, numStages
+    local name, displayName, texture, startTimeMS, endTimeMS, castGUID, numStages
     if isChannel then
-        name, _, texture, startTimeMS, endTimeMS, _, _, _, _, numStages = UnitChannelInfo("player")
+        name, displayName, texture, startTimeMS, endTimeMS, _, _, _, _, numStages = UnitChannelInfo("player")
     else
-        name, _, texture, startTimeMS, endTimeMS, _, castGUID = UnitCastingInfo("player")
+        name, displayName, texture, startTimeMS, endTimeMS, _, castGUID = UnitCastingInfo("player")
     end
-    if not name or not startTimeMS or not endTimeMS or isSecret(startTimeMS) or isSecret(endTimeMS) then return end
+    if type(name) ~= "string" or type(startTimeMS) ~= "number" or type(endTimeMS) ~= "number"
+        or isSecret(startTimeMS) or isSecret(endTimeMS) then return end
     if numStages and numStages > 0 then
         local holdTimeMS = GetUnitEmpowerHoldAtMaxTime("player")
         if isSecret(holdTimeMS) then return end
         endTimeMS = endTimeMS + holdTimeMS
     end
-    return name, texture, startTimeMS, endTimeMS, castGUID, numStages
+    -- Blizzard uses the display name for the cast bar. The raw name can be an internal spell label.
+    if type(displayName) ~= "string" then displayName = "" end
+    return displayName, texture, startTimeMS, endTimeMS, castGUID, numStages
 end
 
 --- Use the cast GUID when available, and clear stale displays when the client has no matching cast.

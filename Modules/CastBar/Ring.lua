@@ -196,8 +196,8 @@ end
 
 -- ── Cast lifecycle ────────────────────────────────────────────────────────────
 function castRing:StartCast(isChannel, castGUID)
-    local name, texture, startTimeMS, endTimeMS, activeGUID, numStages = CastUtil.GetCastInfo(isChannel)
-    if not name then return end
+    local displayName, texture, startTimeMS, endTimeMS, activeGUID, numStages = CastUtil.GetCastInfo(isChannel)
+    if not startTimeMS then return end
 
     local startTime = startTimeMS / 1000
     local endTime   = endTimeMS / 1000
@@ -226,7 +226,7 @@ function castRing:StartCast(isChannel, castGUID)
 
     gui.cooldown:SetCooldown(startTime, duration)
     gui.icon:SetTexture(texture)
-    gui.spellName:SetText(name)
+    gui.spellName:SetText(displayName)
 
     if self.isEmpowered then
         local c      = cfg()
@@ -321,8 +321,8 @@ function castRing:UpdateNameplateAnchor()
 end
 
 function castRing:UpdateCast(isChannel)
-    local name, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
-    if not name or endTimeMS <= startTimeMS then
+    local _, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
+    if not startTimeMS or endTimeMS <= startTimeMS then
         self:StopCast()
         return
     end

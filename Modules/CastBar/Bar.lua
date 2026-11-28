@@ -288,8 +288,8 @@ end
 
 --#region ── Cast lifecycle ────────────────────────────────────────────────────────────
 function castBar:StartCastInternal(isChannel, castGUID)
-    local name, texture, startTimeMS, endTimeMS, activeGUID, numStages = CastUtil.GetCastInfo(isChannel)
-    if not name then return end
+    local displayName, texture, startTimeMS, endTimeMS, activeGUID, numStages = CastUtil.GetCastInfo(isChannel)
+    if not startTimeMS then return end
 
     local startTime = startTimeMS / 1000
     local endTime = endTimeMS / 1000
@@ -361,7 +361,7 @@ function castBar:StartCastInternal(isChannel, castGUID)
         local u = (1 - fw / fh) / 2
         gui.icon:SetTexCoord(u, 1 - u, 0, 1)
     end
-    gui.spellName:SetText(name)
+    gui.spellName:SetText(displayName)
 
     gui.frame:Show()
 end
@@ -389,8 +389,8 @@ function castBar:StopCastInternal()
 end
 
 function castBar:UpdateCastInternal(isChannel)
-    local name, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
-    if not name or endTimeMS <= startTimeMS then
+    local _, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
+    if not startTimeMS or endTimeMS <= startTimeMS then
         self:StopCastInternal()
         return
     end
