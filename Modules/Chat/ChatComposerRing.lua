@@ -13,6 +13,8 @@ local directions = {
 }
 local entries = {
     [1] = { label = 'Target Menu', atlas = 'gamepad-radial-icon-social', fallback = 132212 },
+    [LOOT_SLICE] = { label = LOOT or 'Loot', atlas = 'lootroll-toast-icon-need-up',
+        fallback = 'Interface\\Buttons\\UI-GroupLoot-Dice-Up' },
     [3] = { label = 'Keyboard', atlas = 'gamepad-radial-icon-macros-down', fallback = 134939 },
     [5] = { label = 'Quick Replies', atlas = 'gamepad-radial-icon-chat', fallback = 134377 },
     [7] = { label = 'Emotes', atlas = 'gamepad-radial-icon-emotes-down', fallback = 3750314 },
@@ -149,22 +151,24 @@ function chat:RefreshComposerRingSlices()
     local isEmotePage = ring.page == 'emotes'
     local pageEntries = isEmotePage and self:GetComposerRingEmotes() or entries
     local loot = addon.LootRolls
+    local lootAvailable = not isEmotePage and loot and loot:CanOpenFromRing()
+    local pendingLoot = lootAvailable and loot:GetPendingCount() or 0
     ring.emotes = isEmotePage and pageEntries or nil
     for index, slice in ipairs(ring.slices) do
         local entry = pageEntries[index]
-        if not isEmotePage and index == LOOT_SLICE and loot and loot:CanOpenPanel() then
-            local pending = loot:GetPendingCount()
-            entry = {
-                label = pending > 0 and ('%s (%d)'):format(LOOT or 'Loot', pending) or (LOOT or 'Loot'),
-                atlas = 'lootroll-toast-icon-need-up', fallback = loot.badgeIcon,
-            }
+        local isLootSlice = not isEmotePage and index == LOOT_SLICE
+        local enabled = entry ~= nil
+        if isLootSlice then
+            enabled = lootAvailable == true
+        elseif not isEmotePage and index == 1 then
+            enabled = self:CanOpenComposerTargetMenu()
         end
-        local enabled = entry ~= nil and (isEmotePage or index ~= 1 or self:CanOpenComposerTargetMenu())
         slice:SetShown(entry ~= nil)
         slice:SetEnabled(enabled)
         slice.unavailable:SetShown(entry ~= nil and not enabled)
         if entry then
-            slice.label:SetText(entry.label)
+            local label = isLootSlice and pendingLoot > 0 and ('%s (%d)'):format(entry.label, pendingLoot) or entry.label
+            slice.label:SetText(label)
             slice.label:SetTextColor((enabled and NORMAL_FONT_COLOR or DISABLED_FONT_COLOR):GetRGB())
             if isEmotePage then
                 self:SetComposerEmoteIcon(slice.icon, entry.index)
@@ -242,7 +246,8 @@ function chat:ActivateComposerRingSlice()
     end
     ring.mainSelection = index
     if index == LOOT_SLICE then
-        if addon.LootRolls then addon.LootRolls:OpenPanel() end
+        local loot = addon.LootRolls
+        if loot and loot:CanOpenFromRing() then loot:OpenPanel() end
     elseif index == 1 then self:OpenComposerTargetMenu()
     elseif index == 3 then self:OpenComposer(TAB.KEYBOARD, 'main')
     elseif index == 5 then self:OpenComposer(TAB.SHORTCUTS, 'main')

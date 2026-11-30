@@ -178,6 +178,11 @@ function loot:CanOpenPanel()
     return self:IsEnabled() and self.panel ~= nil and not self.layoutEditing and not self:HasRollConfirmation()
 end
 
+function loot:CanOpenFromRing()
+    local hasHistory = self.historyRows ~= nil and #self.historyRows > 0
+    return (self:GetPendingCount() > 0 or hasHistory) and self:CanOpenPanel()
+end
+
 function loot:BuildPanel()
     if self.panel or InCombatLockdown() then return end
     local frame = CreateFrame('Frame', 'CouchModeLootRolls', UIParent, 'BackdropTemplate')

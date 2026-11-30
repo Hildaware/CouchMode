@@ -142,8 +142,11 @@ function loot:RefreshBadge()
     else
         frame.tooltip = ('%d waiting for results'):format(count)
     end
-    if self.pendingCount ~= livePending then
-        self.pendingCount = livePending
+    local countChanged = self:GetPendingCount() ~= livePending
+    self.pendingCount = livePending
+    local available = self:CanOpenFromRing()
+    if countChanged or self.ringAvailable ~= available then
+        self.ringAvailable = available
         local ring = addon.Chat and addon.Chat.composerRing
         if ring and ring:IsShown() and ring.page == 'main' then addon.Chat:RefreshComposerRingSlices() end
     end

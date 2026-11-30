@@ -103,6 +103,7 @@ function loot:OnEnable()
             end
         end)
     end
+    self.historyDirty = true
     self:RecoverActiveRolls()
 end
 
@@ -320,7 +321,6 @@ function loot:HandleEvent(event, ...)
         self:BuildPanel()
         self:InitializeEditMode()
         self:SuppressBlizzardLoot()
-        return
     else
         self.historyDirty = true
     end
