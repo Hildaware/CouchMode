@@ -1,6 +1,13 @@
 local _, addon = ...
 local loot = addon.LootRolls
 local ROLLS_PER_PAGE = 12
+local ROLL_ICON_SIZE = 14
+local rollIcons = {}
+for _, choice in ipairs(loot.choices) do
+    local atlas = loot:GetChoiceAtlas(choice)
+    rollIcons[choice.id] = atlas and CreateAtlasMarkup(atlas, ROLL_ICON_SIZE, ROLL_ICON_SIZE)
+        or CreateSimpleTextureMarkup(choice.texture, ROLL_ICON_SIZE)
+end
 
 local function appendRolls(tooltip, item, page)
     local players = item.players
@@ -15,7 +22,7 @@ local function appendRolls(tooltip, item, page)
     for index = first, last do
         local player = players[index]
         local color = player.won and NORMAL_FONT_COLOR or HIGHLIGHT_FONT_COLOR
-        tooltip:AddDoubleLine(player.name, loot:DescribePlayerRoll(player),
+        tooltip:AddDoubleLine(player.name, loot:DescribePlayerRoll(player, rollIcons[player.choice]),
             color.r, color.g, color.b, color.r, color.g, color.b)
     end
 end

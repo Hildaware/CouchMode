@@ -26,6 +26,11 @@ loot.rolls = {}
 loot.badgeIcon = 'Interface\\Buttons\\UI-GroupLoot-Dice-Up'
 loot.title = LOOT_ROLLS or 'Loot Rolls'
 
+function loot:GetChoiceAtlas(choice)
+    local atlas = 'lootroll-toast-icon-' .. choice.atlas .. '-up'
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then return atlas end
+end
+
 local function db() return addon.db.profile.lootRolls end
 
 local function readable(value)

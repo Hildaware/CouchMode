@@ -19,24 +19,24 @@ local function makePreview()
     local cloak = sampleRoll(5193, 'Cape of the Brotherhood', 30, { [0] = true, [2] = true })
     cloak.vote = 2
 
-    local winner = { name = 'Arden', choice = loot.choiceLabels[1], roll = 87, won = true }
+    local winner = { name = 'Arden', choice = 1, roll = 87, won = true }
     local blade = sampleItem(5191, 'Cruel Barb')
     blade.encounter = 'The Deadmines'
     blade.won = winner
     blade.players = {
         winner,
-        { name = 'Mira', choice = loot.choiceLabels[1], roll = 59 },
-        { name = 'Rowan', choice = loot.choiceLabels[2], roll = 96 },
-        { name = 'Tess', choice = loot.choiceLabels[0] },
+        { name = 'Mira', choice = 1, roll = 59 },
+        { name = 'Rowan', choice = 2, roll = 96 },
+        { name = 'Tess', choice = 0 },
     }
     local gloves = sampleItem(5195, 'Gold-flecked Gloves')
     gloves.encounter = 'The Deadmines'
     gloves.allPassed = true
     gloves.players = {
-        { name = 'Arden', choice = loot.choiceLabels[0] },
-        { name = 'Mira', choice = loot.choiceLabels[0] },
-        { name = 'Rowan', choice = loot.choiceLabels[0] },
-        { name = 'Tess', choice = loot.choiceLabels[0] },
+        { name = 'Arden', choice = 0 },
+        { name = 'Mira', choice = 0 },
+        { name = 'Rowan', choice = 0 },
+        { name = 'Tess', choice = 0 },
     }
     return { rolls = { shield, ring, cloak }, history = { blade, gloves } }
 end

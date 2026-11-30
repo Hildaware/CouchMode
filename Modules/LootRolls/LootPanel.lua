@@ -53,8 +53,8 @@ local function createVoteButton(row, choice)
     local icon = button:CreateTexture(nil, 'ARTWORK')
     icon:SetPoint('TOPLEFT', 2, -2)
     icon:SetPoint('BOTTOMRIGHT', -2, 2)
-    local atlas = 'lootroll-toast-icon-' .. choice.atlas .. '-up'
-    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+    local atlas = loot:GetChoiceAtlas(choice)
+    if atlas then
         icon:SetAtlas(atlas)
     else
         icon:SetTexture(choice.texture)

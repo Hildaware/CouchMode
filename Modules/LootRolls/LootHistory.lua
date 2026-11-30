@@ -11,31 +11,36 @@ function loot:HasHistory()
     return C_LootHistory and C_LootHistory.GetAllEncounterInfos and C_LootHistory.GetSortedDropsForEncounter
 end
 
-local function stateLabel(state)
+local function rollChoice(state)
     local states = Enum and Enum.EncounterLootDropRollState
     if not states or state == nil then return nil end
-    if state == states.NeedMainSpec then return loot.choiceLabels[1] end
-    if state == states.NeedOffSpec then return 'Need (off-spec)' end
-    if state == states.Greed then return loot.choiceLabels[2] end
-    if state == states.Transmog then return loot.choiceLabels[4] end
-    if state == states.Pass then return loot.choiceLabels[0] end
-    if states.Disenchant and state == states.Disenchant then return loot.choiceLabels[3] end
-    if state == states.NoRoll then return 'No roll' end
+    if state == states.NeedMainSpec then return 1 end
+    if state == states.NeedOffSpec then return 1, 'off-spec' end
+    if state == states.Greed then return 2 end
+    if state == states.Transmog then return 4 end
+    if state == states.Pass then return 0 end
+    if states.Disenchant and state == states.Disenchant then return 3 end
+    if state == states.NoRoll then return nil, 'No roll' end
 end
 
 local function readPlayer(info)
     info = readable(info)
     if not info then return nil end
+    local choice, note = rollChoice(readable(info.state))
     return {
         name = readable(info.playerName) or UNKNOWN or 'Unknown',
-        choice = stateLabel(readable(info.state)),
+        choice = choice,
+        choiceNote = note,
         roll = readable(info.roll),
         won = readable(info.isWinner) == true,
     }
 end
 
-function loot:DescribePlayerRoll(player)
-    local choice = player.choice or ''
+function loot:DescribePlayerRoll(player, icon)
+    local choice = icon or self.choiceLabels[player.choice] or ''
+    if player.choiceNote then
+        choice = choice == '' and player.choiceNote or (choice .. ' (' .. player.choiceNote .. ')')
+    end
     if player.roll ~= nil then
         choice = choice == '' and tostring(player.roll) or (choice .. ' ' .. player.roll)
     end
