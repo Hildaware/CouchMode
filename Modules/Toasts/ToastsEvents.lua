@@ -128,6 +128,10 @@ local JUNK_SYSTEM_MESSAGES = {
         fallbacks = { "Can't do that while moving" },
     },
     {
+        globals = { 'SPELL_FAILED_STUNNED', 'ERR_GENERIC_STUNNED', 'ERR_ATTACK_STUNNED' },
+        fallbacks = { "Can't do that while stunned" },
+    },
+    {
         globals = { 'INTERRUPTED', 'ERR_INTERRUPTED', 'ERR_SPELL_INTERRUPTED' },
         fallbacks = { 'Interrupted' },
     },
