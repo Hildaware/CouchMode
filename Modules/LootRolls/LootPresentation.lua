@@ -63,23 +63,22 @@ function loot:BuildBadge()
     frame.icon = icon
 
     local glow = frame:CreateTexture(nil, 'BACKGROUND')
-    local glowAtlas = 'LootBanner-IconGlow'
-    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(glowAtlas) then
-        glow:SetAtlas(glowAtlas)
-    else
-        glow:SetTexture('Interface\\QuestFrame\\SkillUp-Glow')
-    end
-    glow:SetSize(48, 48)
+    glow:SetTexture('Interface\\Buttons\\WHITE8X8')
+    glow:SetSize(32, 32)
     glow:SetPoint('CENTER', icon, 'CENTER')
-    glow:SetBlendMode('ADD')
+    -- The icon covers the center of its enlarged silhouette.
+    local outlineMask = frame:CreateMaskTexture()
+    outlineMask:SetTexture(self.badgeIcon, 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
+    outlineMask:SetAllPoints(glow)
+    glow:AddMaskTexture(outlineMask)
     glow:Hide()
     frame.glow = glow
 
     local pulse = glow:CreateAnimationGroup()
     pulse:SetLooping('BOUNCE')
     local fade = pulse:CreateAnimation('Alpha')
-    fade:SetFromAlpha(0.18)
-    fade:SetToAlpha(0.95)
+    fade:SetFromAlpha(0.12)
+    fade:SetToAlpha(0.68)
     fade:SetDuration(0.55)
     fade:SetSmoothing('IN_OUT')
     frame.pulse = pulse
