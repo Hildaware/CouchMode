@@ -63,6 +63,8 @@ function loot:RefreshItemTooltip()
     tooltip:ClearLines()
     if item.id and item.vote == nil and not item.preview then
         tooltip:SetLootRollItem(item.id)
+    elseif item.itemID then
+        tooltip:SetItemByID(item.itemID)
     elseif item.link then
         tooltip:SetHyperlink(item.link)
     end

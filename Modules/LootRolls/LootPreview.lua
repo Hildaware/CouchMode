@@ -1,49 +1,56 @@
 local addonName, addon = ...
 local loot = addon.LootRolls
 
-local function sampleRoll(id, name, icon, quality, seconds, choices)
-    local key = 'preview:' .. id
-    return {
-        id = key, key = key, name = name, icon = icon, quality = quality,
-        preview = true, previewSeconds = seconds, previewChoices = choices,
-    }
+local function sampleItem(itemID, name)
+    return { key = 'preview:' .. itemID, itemID = itemID, name = name, preview = true }
+end
+
+local function sampleRoll(itemID, name, seconds, choices)
+    local row = sampleItem(itemID, name)
+    row.id = row.key
+    row.previewSeconds = seconds
+    row.previewChoices = choices
+    return row
 end
 
 local function makePreview()
-    local shield = sampleRoll('shield', 'Emberwatch Bulwark', 'Interface\\Icons\\INV_Shield_05',
-        4, 14, { [0] = true, [1] = true, [2] = true })
-    local ring = sampleRoll('ring', 'Ring of the Deep Halls', 'Interface\\Icons\\INV_Jewelry_Ring_22',
-        3, 48, { [0] = true, [2] = true, [3] = true })
-    local cloak = sampleRoll('cloak', 'Wayfarer’s Mantle', 'Interface\\Icons\\INV_Misc_Cape_11',
-        3, 30, { [0] = true, [2] = true })
+    local shield = sampleRoll(1168, 'Skullflame Shield', 14, { [0] = true, [1] = true, [2] = true })
+    local ring = sampleRoll(1156, 'Lavishly Jeweled Ring', 48, { [0] = true, [2] = true, [3] = true })
+    local cloak = sampleRoll(5193, 'Cape of the Brotherhood', 30, { [0] = true, [2] = true })
     cloak.vote = 2
 
     local winner = { name = 'Arden', choice = loot.choiceLabels[1], roll = 87, won = true }
-    local results = {
-        {
-            key = 'preview:blade', name = 'Blade of the Stonewarden',
-            icon = 'Interface\\Icons\\INV_Sword_04', quality = 4,
-            preview = true, encounter = 'The Stonewarden', won = winner,
-            players = {
-                winner,
-                { name = 'Mira', choice = loot.choiceLabels[1], roll = 59 },
-                { name = 'Rowan', choice = loot.choiceLabels[2], roll = 96 },
-                { name = 'Tess', choice = loot.choiceLabels[0] },
-            },
-        },
-        {
-            key = 'preview:gloves', name = 'Deep Hall Gauntlets',
-            icon = 'Interface\\Icons\\INV_Gauntlets_04', quality = 3,
-            preview = true, encounter = 'The Stonewarden', allPassed = true,
-            players = {
-                { name = 'Arden', choice = loot.choiceLabels[0] },
-                { name = 'Mira', choice = loot.choiceLabels[0] },
-                { name = 'Rowan', choice = loot.choiceLabels[0] },
-                { name = 'Tess', choice = loot.choiceLabels[0] },
-            },
-        },
+    local blade = sampleItem(5191, 'Cruel Barb')
+    blade.encounter = 'The Deadmines'
+    blade.won = winner
+    blade.players = {
+        winner,
+        { name = 'Mira', choice = loot.choiceLabels[1], roll = 59 },
+        { name = 'Rowan', choice = loot.choiceLabels[2], roll = 96 },
+        { name = 'Tess', choice = loot.choiceLabels[0] },
     }
-    return { rolls = { shield, ring, cloak }, history = results }
+    local gloves = sampleItem(5195, 'Gold-flecked Gloves')
+    gloves.encounter = 'The Deadmines'
+    gloves.allPassed = true
+    gloves.players = {
+        { name = 'Arden', choice = loot.choiceLabels[0] },
+        { name = 'Mira', choice = loot.choiceLabels[0] },
+        { name = 'Rowan', choice = loot.choiceLabels[0] },
+        { name = 'Tess', choice = loot.choiceLabels[0] },
+    }
+    return { rolls = { shield, ring, cloak }, history = { blade, gloves } }
+end
+
+local function loadSampleItem(preview, row)
+    local item = Item:CreateFromItemID(row.itemID)
+    if item:IsItemEmpty() then return end
+    item:ContinueOnItemLoad(function()
+        if loot.preview ~= preview then return end
+        row.name = item:GetItemName() or row.name
+        row.icon = item:GetItemIcon()
+        row.quality = item:GetItemQuality()
+        loot:RefreshPanel()
+    end)
 end
 
 function loot:ShowPreview()
@@ -56,7 +63,11 @@ function loot:ShowPreview()
     self:BuildBadge()
     self:ClosePanel()
     LibStub('AceConfigDialog-3.0'):Close(addonName)
-    self.preview = makePreview()
+    local preview = makePreview()
+    self.preview = preview
+    for _, rows in ipairs({ preview.rolls, preview.history }) do
+        for _, row in ipairs(rows) do loadSampleItem(preview, row) end
+    end
     self:OpenPanel()
     self:RefreshBadge()
 end
