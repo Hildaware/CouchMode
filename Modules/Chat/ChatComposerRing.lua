@@ -282,6 +282,10 @@ function chat:ComposerRingButton(key, down)
     end
     if ring.held[key] then return end
     ring.held[key] = true
+    if key == 'PAD1' and ring.page ~= 'main' and not ring.activation and ring.selected then
+        self:ActivateComposerRingSlice()
+        return
+    end
     local button = self:ComposerToggleInput(key, ring.held)
     if button then self:BeginComposerRingHold(button); return end
 
@@ -306,14 +310,15 @@ function chat:ComposerRingStick(stick, x, y)
     if stick ~= 'Left' and stick ~= 'Right' then return end
     local ring = self.composerRing
     local readyKey = stick == 'Left' and 'leftReady' or 'rightReady'
+    local submenuAim = ring.page ~= 'main' and stick == 'Right'
     local distanceSq = x * x + y * y
     if distanceSq < 0.09 then
         ring[readyKey] = true
         if ring.aimStick == stick then
             ring.aimStick = nil
-            self:SelectComposerRingSlice(nil)
+            if ring.activation then self:SelectComposerRingSlice(nil) end
         end
-    elseif ring.activation and ring[readyKey] and distanceSq > 0.25 then
+    elseif (ring.activation or submenuAim) and ring[readyKey] and distanceSq > 0.25 then
         ring.aimStick = stick
         self:SelectComposerRingSlice(sliceIndex(x, y))
     end

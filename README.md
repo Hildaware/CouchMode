@@ -91,7 +91,7 @@ Write messages with a controller using the built-in on-screen keyboard, choose a
 
 Select your channel or whisper recipient, prepare your message, and send when you’re ready. Mouse and keyboard input work too.
 
-Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim with the stick or D-pad, and release the binding to select Keyboard, Quick Replies, Emotes, or Target Menu. Center the stick before releasing to cancel a stick selection. On the Emotes ring, hold the same binding again to choose an emote, or press X to browse the full picker. Recently used emotes move to the front of the ring.
+Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim with the stick or D-pad, and release the binding to select Keyboard, Quick Replies, Emotes, or Target Menu. Center the stick before releasing to cancel a stick selection. On the Emotes ring, aim with the right stick and press Select to perform the highlighted emote, or press X to browse the full picker. Recently used emotes move to the front of the ring.
 
 In **Target Menu**, choose the marker entry outside combat. Use D-pad up and down to pick a marker, then press Select or click the marker to apply it. Back returns to Target Menu.
 
