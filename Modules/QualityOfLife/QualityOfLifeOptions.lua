@@ -27,9 +27,9 @@ function qol:BuildQuickThanksOptions()
             description = {
                 type = 'description', order = 1,
                 name = 'When someone outside your group gives you a buff lasting at least five minutes, '
-                    .. 'a prompt offers to say Thanks! for five seconds, including during combat. '
+                    .. 'a prompt offers to thank them for five seconds, including during combat. '
                     .. 'Further buffs restart the countdown. Press your Quick Thanks binding or click the prompt '
-                    .. 'to say Thanks! You can assign the binding under Key Bindings.',
+                    .. 'to use /thanks on the caster. If the emote is unavailable, you say Thanks! in local chat.',
             },
             enabled = {
                 type = 'toggle', name = 'Enable Quick Thanks', order = 2,

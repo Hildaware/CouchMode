@@ -5,6 +5,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 
 ---@class NameplatesModule: AceModule
 local nameplates = addon:GetModule('Nameplates')
+local isSecret = addon.Utils.IsSecretValue
 
 function nameplates.buildPowerFrame(f)
     local PIP_W = nameplates.PIP_W
@@ -54,6 +55,9 @@ local SECONDARY_POWER = {
     EVOKER  = Enum.PowerType.Essence,
 }
 local playerPowerType = SECONDARY_POWER[PLAYER_CLASS]
+-- Forever's combo points belong to the target, as in Blizzard's Camelot bar.
+local targetBoundComboPoints = playerPowerType == Enum.PowerType.ComboPoints
+    and addon.Utils.IsFlavor("forever") and GetComboPoints
 
 local function playerClassColor()
     local c = RAID_CLASS_COLORS[PLAYER_CLASS]
@@ -65,7 +69,7 @@ function nameplates.updatePower(f, unitToken)
     local PIP_GAP = nameplates.PIP_GAP
     local PIP_MAX = nameplates.PIP_MAX
 
-    if not UnitIsUnit(unitToken, "target") then
+    if not nameplates.isSameUnit(unitToken, "target") then
         f.power:Hide()
         return
     end
@@ -83,14 +87,20 @@ function nameplates.updatePower(f, unitToken)
             f.power:Hide()
             return
         end
-        current  = UnitPower("player", playerPowerType)
+        if targetBoundComboPoints then
+            local ok, points = pcall(targetBoundComboPoints, "player", "target")
+            if ok then current = points end
+        else
+            current = UnitPower("player", playerPowerType)
+        end
         maxPower = UnitPowerMax("player", playerPowerType)
     else
         f.power:Hide()
         return
     end
 
-    if maxPower <= 0 then
+    if isSecret(current) or isSecret(maxPower)
+        or type(current) ~= "number" or type(maxPower) ~= "number" or maxPower <= 0 then
         f.power:Hide()
         return
     end

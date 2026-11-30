@@ -1,8 +1,8 @@
 --[[ ChatSession.lua
 The accepted-message session and its presentation queue.
 
-Every message the router delivers is block-filtered, recorded in `session`, and
-either displayed immediately or queued and paced. Filter changes and rebuilds go
+Accepted messages are recorded in `session` and either displayed immediately
+or queued and paced. Filter changes and rebuilds go
 through `Recompute`, which rebuilds groups via ChatGrouping and re-renders the
 feed. `ChatMessage` is the router's subscriber entry point.
 ]]
@@ -55,7 +55,7 @@ local function generalChannelEnabled(frame, msg)
     local zoneID = msg.zoneChannelID
     -- Channel notices without channel metadata cannot be matched to a setting.
     if not base and not zoneID then return true end
-    if msg.event == 'CHAT_MSG_CHANNEL_NOTICE_USER'
+    if not msg.protected and msg.event == 'CHAT_MSG_CHANNEL_NOTICE_USER'
         and Sources.isSafe(msg.text) and msg.text == 'INVITE' then
         return true
     end
@@ -78,10 +78,14 @@ end
 ---@param msg ChatMessage
 ---@return boolean
 function chat:IsEnabledInBlizzardGeneral(msg)
+    local event = msg.event
+    -- Instance group chat belongs in CouchMode's Group filter even if the
+    -- corresponding Blizzard message group is assigned to a different tab.
+    if event == 'CHAT_MSG_INSTANCE_CHAT' or event == 'CHAT_MSG_INSTANCE_CHAT_LEADER' then return true end
+
     local frame = _G.ChatFrame1
     if not frame or type(frame.ContainsMessageGroup) ~= 'function' then return true end
 
-    local event = msg.event
     local isChannel = event == 'CHAT_MSG_CHANNEL' or event == 'CHAT_MSG_COMMUNITIES_CHANNEL'
     if not isChannel then
         local groups = getMessageGroupsByEvent()[event]
@@ -137,8 +141,21 @@ function chat:ApplyBlockFilter(msg)
     return false
 end
 
+function chat:KeepsSystemMessageInChat(event)
+    if event ~= 'CHAT_MSG_SYSTEM' or not self:IsEnabled() or not self:IsSubscriberEnabled() or not self.feed then
+        return false
+    end
+    local _, instanceType = IsInInstance()
+    if instanceType ~= 'pvp' then return false end
+
+    local frame = _G.ChatFrame1
+    return not frame or type(frame.ContainsMessageGroup) ~= 'function' or frame:ContainsMessageGroup('SYSTEM')
+end
+
 function chat:ClearSession()
     self:ClearMessageQueue()
+    local dialog = self.messageDialog
+    if dialog and dialog.message and dialog.message:IsShown() then dialog:Hide() end
     wipe(self.session)
     self.groups = {}
     self.lastGroup = nil
@@ -226,13 +243,21 @@ end
 ---@param msg ChatMessage
 function chat:ChatMessage(msg)
     if not db().enabled then return end
-    local toasts = addon.Toasts
-    if not msg.synthetic and toasts and toasts.ShouldSuppressSystemMessageFromChat
-        and toasts:ShouldSuppressSystemMessageFromChat(msg.event, msg.text) then
-        return
+    if msg.protected then
+        if not self:IsEnabledInBlizzardGeneral(msg) then return end
+    else
+        local toasts = addon.Toasts
+        if not msg.synthetic and toasts and toasts.ShouldSuppressSystemMessageFromChat
+            and toasts:ShouldSuppressSystemMessageFromChat(msg.event, msg.text, msg.sender) then
+            return
+        end
+        if not self:IsEnabledInBlizzardGeneral(msg) then return end
+        if self:ApplyBlockFilter(msg) then return end
     end
-    if not self:IsEnabledInBlizzardGeneral(msg) then return end
-    if self:ApplyBlockFilter(msg) then return end
+
+    if not msg.synthetic and self:KeepsSystemMessageInChat(msg.event) then
+        msg.battlegroundSystem = true
+    end
 
     local wasEmpty = not self:HasQueuedMessages()
     self.messageQueueTail = self.messageQueueTail + 1

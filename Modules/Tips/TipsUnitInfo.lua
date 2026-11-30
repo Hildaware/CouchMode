@@ -6,25 +6,26 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 ---@class TipsModule: AceModule
 local tips = addon:GetModule('Tips')
 
-local hexColor = addon.Utils.hexColor
+local isSecret = addon.Utils.IsSecretValue
 local measureWidth = addon.TipsUtils.measureWidth
 
-function tips.nameColor(unit)
+local function nameColor(unit)
     if UnitIsPlayer(unit) then
         local r, g, b = addon.TRPUtils.getRPColor(unit)
-        if r then return hexColor(r, g, b) end
+        if r then return r, g, b end
         local _, class = UnitClass(unit)
-        local c = class and RAID_CLASS_COLORS[class]
-        if c then return hexColor(c.r, c.g, c.b) end
+        local c = not isSecret(class) and class and RAID_CLASS_COLORS[class]
+        if c then return c.r, c.g, c.b end
     end
     if UnitCanAttack("player", unit) then
         local c = FACTION_BAR_COLORS[4]
-        return c and hexColor(c.r, c.g, c.b) or "|cFFFFD200"
+        if c then return c.r, c.g, c.b end
+        return 1, 0.82, 0
     end
     local reaction = UnitReaction(unit, "player")
-    if reaction and reaction > 4 then return "|cFFFFFFFF" end
-    local c = reaction and FACTION_BAR_COLORS[reaction]
-    return c and hexColor(c.r, c.g, c.b) or "|cFFFFFFFF"
+    local c = not isSecret(reaction) and reaction and reaction <= 4 and FACTION_BAR_COLORS[reaction]
+    if c then return c.r, c.g, c.b end
+    return 1, 1, 1
 end
 
 tips.CLASSIFICATION_ATLAS = {
@@ -49,6 +50,7 @@ local function getTooltipDetails(unit)
     if instanceType ~= "none" then return nil end
 
     local guid = UnitGUID(unit)
+    if isSecret(guid) then guid = nil end
     if guid and tooltipCache[guid] then return tooltipCache[guid] end
 
     local details = {}
@@ -56,14 +58,15 @@ local function getTooltipDetails(unit)
     if tooltipData and tooltipData.lines then
         local line2 = tooltipData.lines[2]
         local subtitle = line2 and line2.leftText
-        if subtitle and subtitle ~= "" and not subtitle:match("^Level %d") and not subtitle:match("^%?%?") then
+        if not isSecret(subtitle) and subtitle and subtitle ~= ""
+            and not subtitle:match("^Level %d") and not subtitle:match("^%?%?") then
             details.subtitle = subtitle
         end
 
         local pastLevel = false
         for i = 2, #tooltipData.lines do
             local text = tooltipData.lines[i].leftText
-            if text and text ~= "" then
+            if not isSecret(text) and text and text ~= "" then
                 if text:match("^Level ") or text:match("^%?%?") then
                     pastLevel = true
                 elseif pastLevel and not tips.CREATURE_TYPE_SET[text] then
@@ -165,7 +168,6 @@ function tips.buildUnitInfo()
 
     -- Data fields
     container.rawName = nil
-    container.nameColor = nil
 
     --#region populate
 
@@ -176,25 +178,21 @@ function tips.buildUnitInfo()
             -- Unit path
             local isPlayer = UnitIsPlayer(unit)
             local baseName = UnitName(unit) or ""
-            local nameColor = tips.nameColor(unit)
-            self.nameColor = nameColor
+            self.name:SetTextColor(nameColor(unit))
             self.rawName = baseName
-            self.name:SetText(nameColor .. baseName .. "|r")
 
             if isPlayer then
                 local rpFullName = addon.TRPUtils.getRPFullName(unit)
                 if rpFullName then
                     self.rawName = rpFullName
-                    self.name:SetText(nameColor .. rpFullName .. "|r")
                     local rpTitle = addon.TRPUtils.getRPTitle(unit)
                     self.pretitle:SetText(rpTitle or "")
                     self.posttitle:SetText("")
                 else
                     local _, instanceType = IsInInstance()
-                    if instanceType == "none" then
+                    if instanceType == "none" and not isSecret(baseName) then
                         local preTitle, characterName, postTitle = addon.Utils.GetPlayerNameParts(unit)
                         self.rawName = characterName
-                        self.name:SetText(nameColor .. characterName .. "|r")
                         self.pretitle:SetText(preTitle:match("^%s*(.-)%s*$"))
                         self.posttitle:SetText(postTitle:match("^[%s,]*(.-)%s*$"))
                     else
@@ -206,6 +204,7 @@ function tips.buildUnitInfo()
                 self.pretitle:SetText("")
                 self.posttitle:SetText("")
             end
+            self.name:SetText(self.rawName)
 
             -- Subtitle
             local subtitle, isGuild
@@ -213,7 +212,7 @@ function tips.buildUnitInfo()
                 subtitle = addon.TRPUtils.getRPFullTitle(unit)
                 if not subtitle then
                     subtitle = tips.getSubtitle(unit)
-                    isGuild = subtitle ~= nil
+                    isGuild = subtitle and true or false
                 end
             else
                 subtitle = tips.getSubtitle(unit)
@@ -243,7 +242,7 @@ function tips.buildUnitInfo()
                 local faction = tips.getFaction(unit)
                 if faction then
                     local reaction = UnitReaction(unit, "player")
-                    local fc = reaction and FACTION_BAR_COLORS[reaction]
+                    local fc = not isSecret(reaction) and reaction and FACTION_BAR_COLORS[reaction]
                     self.faction:SetVertexColor(fc and fc.r or 0.7, fc and fc.g or 0.7, fc and fc.b or 0.7)
                     self.faction:SetText(faction)
                 else
@@ -251,12 +250,12 @@ function tips.buildUnitInfo()
                 end
             else
                 local lvl = UnitLevel(unit)
-                local lvlStr = (lvl and lvl > 0) and tostring(lvl) or "??"
+                local lvlStr = (not isSecret(lvl) and lvl and lvl > 0) and tostring(lvl) or "??"
                 self.level:SetText(lvlStr)
                 self.levelBadge:Show()
                 self.faction:SetText("")
                 local cl = UnitClassification(unit)
-                local atlas = cl and tips.CLASSIFICATION_ATLAS[cl]
+                local atlas = not isSecret(cl) and cl and tips.CLASSIFICATION_ATLAS[cl]
                 if atlas then
                     self.classificationIcon:SetAtlas(atlas)
                     self.classificationIcon:Show()
@@ -267,8 +266,8 @@ function tips.buildUnitInfo()
         else
             -- Object path (name only, no unit token)
             self.rawName = name
-            self.nameColor = "|cFFFFFFFF"
-            self.name:SetText("|cFFFFFFFF" .. (name or "") .. "|r")
+            self.name:SetTextColor(1, 1, 1)
+            self.name:SetText(name or "")
             self.pretitle:SetText("")
             self.posttitle:SetText("")
             self.subtitle:SetText("")
@@ -332,7 +331,7 @@ function tips.buildUnitInfo()
         self.subtitle:SetWidth(textW)
         self.faction:SetWidth(textW)
 
-        self.name:SetTruncatedColorText(self.rawName, self.nameColor, textW)
+        self.name:SetTruncatedText(self.rawName, textW)
         self.pretitle:SetTruncatedText(self.pretitle:GetText(), textW)
         self.posttitle:SetTruncatedText(self.posttitle:GetText(), textW)
         self.faction:SetTruncatedText(self.faction:GetText(), textW)
@@ -365,11 +364,12 @@ function tips.buildUnitInfo()
 
     function container:reset()
         self.rawName = nil
-        self.nameColor = nil
         self.pretitle:SetText(""); self.pretitle:SetWidth(0); self.pretitle:SetHeight(0)
-        self.name:SetText(""); self.name:SetWidth(0); self.name:SetHeight(0)
+        if self.name.ClearText then self.name:ClearText() else self.name:SetText("") end
+        self.name:SetWidth(0); self.name:SetHeight(0)
         self.posttitle:SetText(""); self.posttitle:SetWidth(0); self.posttitle:SetHeight(0)
-        self.subtitle:SetText(""); self.subtitle:SetWidth(0); self.subtitle:SetHeight(0)
+        if self.subtitle.ClearText then self.subtitle:ClearText() else self.subtitle:SetText("") end
+        self.subtitle:SetWidth(0); self.subtitle:SetHeight(0)
         self.faction:SetText(""); self.faction:SetWidth(0); self.faction:SetHeight(0)
         self.level:SetText("")
         self.levelBadge:Hide()

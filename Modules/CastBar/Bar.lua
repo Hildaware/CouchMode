@@ -14,6 +14,7 @@ local EditMode = addon.EditMode
 
 ---@type CastUtil
 local CastUtil = addon.CastUtil
+local isSecret = addon.Utils.IsSecretValue
 
 local MEDIA = {
     TEXTURE = 'interface/hud/uiwowlabsactionbar',
@@ -286,35 +287,20 @@ end
 --#endregion
 
 --#region ── Cast lifecycle ────────────────────────────────────────────────────────────
-function castBar:StartCastInternal(isChannel)
-    local name, texture, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
-    if not name or not startTimeMS or not endTimeMS then return end
-
-    self.isEmpowered = false
-    local stageFractions = nil
-    if isChannel then
-        local numStages = select(10, UnitChannelInfo("player"))
-        if numStages and numStages > 0 then
-            self.isEmpowered = true
-            endTimeMS = endTimeMS + GetUnitEmpowerHoldAtMaxTime("player")
-            local totalMS = endTimeMS - startTimeMS
-            stageFractions = {}
-            local sum = 0
-            for i = 0, numStages - 1 do
-                sum = sum + GetUnitEmpowerStageDuration("player", i)
-                stageFractions[i + 1] = sum / totalMS
-            end
-        end
-    end
+function castBar:StartCastInternal(isChannel, castGUID)
+    local displayName, texture, startTimeMS, endTimeMS, activeGUID, numStages = CastUtil.GetCastInfo(isChannel)
+    if not startTimeMS then return end
 
     local startTime = startTimeMS / 1000
     local endTime = endTimeMS / 1000
     local duration = endTime - startTime
     if duration <= 0 then return end
 
-    self.castEndTime = endTime
+    self.currentCastGUID = castGUID or activeGUID
     self.castDuration = duration
     self.isChannel = isChannel
+    self.isEmpowered = numStages and numStages > 0 or false
+    CastUtil.SetCastEndTime(self, endTime, self.StopCastInternal)
 
     local c = cfg()
     local r, g, b, a = CastUtil.ResolveColor(c, isChannel)
@@ -332,17 +318,19 @@ function castBar:StartCastInternal(isChannel)
         gui.rightBar.latency:Show()
     end
 
-    local elapsed = GetTime() - startTime
+    local elapsed = math.min(math.max(GetTime() - startTime, 0), duration)
     local fillValue = (isChannel and not self.isEmpowered) and (1 - elapsed / duration) or (elapsed / duration)
     gui.leftBar.bar:SetWidth(fillValue * gui.barFullWidth)
     gui.rightBar.bar:SetWidth(fillValue * gui.barFullWidth)
 
-    if stageFractions then
+    if self.isEmpowered then
         local h = c.height
-        for i, frac in ipairs(stageFractions) do
+        local elapsedMS = 0
+        for i = 1, numStages do
+            elapsedMS = elapsedMS + GetUnitEmpowerStageDuration("player", i - 1)
             local m = gui.stageMarkers[i]
             if m then
-                local xOff = frac * gui.barFullWidth
+                local xOff = elapsedMS / (endTimeMS - startTimeMS) * gui.barFullWidth
                 m.left:SetSize(5, h)
                 m.left:ClearAllPoints()
                 m.left:SetPoint("CENTER", gui.iconFrame, "LEFT", -xOff, 0)
@@ -353,7 +341,7 @@ function castBar:StartCastInternal(isChannel)
                 m.right:Show()
             end
         end
-        for i = #stageFractions + 1, #gui.stageMarkers do
+        for i = numStages + 1, #gui.stageMarkers do
             gui.stageMarkers[i].left:Hide()
             gui.stageMarkers[i].right:Hide()
         end
@@ -373,13 +361,13 @@ function castBar:StartCastInternal(isChannel)
         local u = (1 - fw / fh) / 2
         gui.icon:SetTexCoord(u, 1 - u, 0, 1)
     end
-    gui.spellName:SetText(name)
+    gui.spellName:SetText(displayName)
 
     gui.frame:Show()
 end
 
 function castBar:StopCastInternal()
-    self.castEndTime = nil
+    CastUtil.SetCastEndTime(self, nil)
     self.castDuration = nil
     self.isChannel = nil
     self.isEmpowered = false
@@ -401,15 +389,15 @@ function castBar:StopCastInternal()
 end
 
 function castBar:UpdateCastInternal(isChannel)
-    local name, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
-    if not name or not startTimeMS or not endTimeMS then
+    local _, _, startTimeMS, endTimeMS = CastUtil.GetCastInfo(isChannel)
+    if not startTimeMS or endTimeMS <= startTimeMS then
         self:StopCastInternal()
         return
     end
     local startTime = startTimeMS / 1000
     local endTime = endTimeMS / 1000
-    self.castEndTime = endTime
     self.castDuration = endTime - startTime
+    CastUtil.SetCastEndTime(self, endTime, self.StopCastInternal)
 end
 
 --#endregion
@@ -417,35 +405,20 @@ end
 --#region ── Public API — called by CastRing to coordinate display ─────────────────────
 
 function castBar:SetCastRingMode(enabled)
-    self.castRingMode = enabled
     if not enabled then
         self:HideFallback()
     end
+    self.castRingMode = enabled
 end
 
-function castBar:ShowFallback(isChannel)
-    self:StartCastInternal(isChannel)
+function castBar:ShowFallback(isChannel, castGUID)
+    if not self:IsEnabled() then return end
+    self:StartCastInternal(isChannel, castGUID)
 end
 
 function castBar:HideFallback()
-    if cfg().alwaysShow then return end
-    self.castEndTime = nil
-    self.castDuration = nil
-    self.isChannel = nil
-    self.isEmpowered = false
-    if not gui.leftBar then return end
-    gui.leftBar.bar:SetWidth(0)
-    gui.rightBar.bar:SetWidth(0)
-    gui.leftBar.latency:Hide()
-    gui.rightBar.latency:Hide()
-    for _, m in ipairs(gui.stageMarkers) do
-        m.left:Hide()
-        m.right:Hide()
-    end
-    lastTimerText = ""
-    if not self.preview then
-        gui.frame:Hide()
-    end
+    if not self.castRingMode or cfg().alwaysShow or not self.castEndTime then return end
+    self:StopCastInternal()
 end
 
 function castBar:TogglePreview()
@@ -472,42 +445,32 @@ end
 --#region ── Event handlers ────────────────────────────────────────────────────────────
 
 function castBar:OnCastStart(_, unit, castGUID)
-    if unit ~= "player" then return end
+    if isSecret(unit) or unit ~= "player" then return end
     if self.castRingMode and not cfg().alwaysShow then return end
-    self.currentCastGUID = castGUID
-    self:StartCastInternal(false)
+    self:StartCastInternal(false, castGUID)
 end
 
 function castBar:OnCastStop(_, unit, castGUID)
-    if unit ~= "player" then return end
-    if self.castRingMode and not cfg().alwaysShow then return end
-    if castGUID ~= self.currentCastGUID then return end
-    self:StopCastInternal()
+    if CastUtil.ShouldStopCast(self, unit, castGUID, false) then self:StopCastInternal() end
 end
 
 function castBar:OnCastDelayed(_, unit)
-    if unit ~= "player" then return end
-    if self.castRingMode and not cfg().alwaysShow then return end
+    if self.isChannel ~= false or isSecret(unit) or unit ~= "player" then return end
     self:UpdateCastInternal(false)
 end
 
 function castBar:OnChannelStart(_, unit, castGUID)
-    if unit ~= "player" then return end
+    if isSecret(unit) or unit ~= "player" then return end
     if self.castRingMode and not cfg().alwaysShow then return end
-    self.currentCastGUID = castGUID
-    self:StartCastInternal(true)
+    self:StartCastInternal(true, castGUID)
 end
 
 function castBar:OnChannelStop(_, unit, castGUID)
-    if unit ~= "player" then return end
-    if self.castRingMode and not cfg().alwaysShow then return end
-    if castGUID ~= self.currentCastGUID then return end
-    self:StopCastInternal()
+    if CastUtil.ShouldStopCast(self, unit, castGUID, true) then self:StopCastInternal() end
 end
 
 function castBar:OnChannelUpdate(_, unit)
-    if unit ~= "player" then return end
-    if self.castRingMode and not cfg().alwaysShow then return end
+    if self.isChannel ~= true or isSecret(unit) or unit ~= "player" then return end
     self:UpdateCastInternal(true)
 end
 
@@ -586,12 +549,8 @@ end
 
 function castBar:OnDisable()
     self.preview = false
-    self.castRingMode = false
     self:UnregisterAllEvents()
-    if gui.frame then
-        gui.frame:SetScript("OnUpdate", nil)
-        gui.frame:Hide()
-    end
+    if gui.frame then self:StopCastInternal() end
 end
 
 --#endregion

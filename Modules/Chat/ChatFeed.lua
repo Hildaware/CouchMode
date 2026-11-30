@@ -13,6 +13,7 @@ local addon = addon or LibStub('AceAddon-3.0'):GetAddon(addonName)
 local LayoutPolicy = addon.ChatFeedLayout
 local Widgets = addon.ChatFeedWidgets
 local Animations = addon.Animations
+local isSecret = addon.Utils.IsSecretValue
 
 local Feed = {}
 Feed.__index = Feed
@@ -73,6 +74,8 @@ function Feed.New(parent, options)
         fadePaused = false,
         fadePausedAt = nil,
         scrollRequest = 0,
+        scrollOffset = 0,
+        scrollRange = 0,
         onScrollChanged = nil,
         onHistoryModeChanged = nil,
     }, Feed)
@@ -232,9 +235,37 @@ end
 --#region ── Scrolling ─────────────────────────────────────────────────────────
 
 function Feed:IsAtBottom()
-    local range = self.scrollFrame:GetVerticalScrollRange() or 0
-    local offset = self.scrollFrame:GetVerticalScroll() or 0
-    return offset >= (range - 1)
+    return self:GetScrollOffset() >= self.scrollRange - 1
+end
+
+function Feed:GetScrollRange()
+    return self.scrollRange
+end
+
+function Feed:GetViewportHeight()
+    if self.viewportHeight then return self.viewportHeight end
+    local height = self.scrollFrame:GetHeight()
+    return not isSecret(height) and height or 0
+end
+
+function Feed:GetScrollOffset()
+    local offset = self.scrollFrame:GetVerticalScroll()
+    if isSecret(offset) or offset == nil then offset = self.scrollOffset end
+    return math.max(0, math.min(offset, self.scrollRange))
+end
+
+function Feed:SetScrollOffset(offset)
+    self.scrollOffset = math.max(0, math.min(offset, self.scrollRange))
+    self.scrollFrame:SetVerticalScroll(self.scrollOffset)
+end
+
+--- Bounds in scroll-child coordinates, measured down from the top.
+function Feed:GetMessageBounds(groupIndex, messageIndex)
+    local group = self.widgets[groupIndex]
+    local lineOffset = group and group._displayed and group._lineOffsets[messageIndex]
+    if not lineOffset then return end
+    local top = lineOffset - group._feedY
+    return top, top + group._lineHeights[messageIndex]
 end
 
 --- Whether the reader has moved away from the live bottom position.
@@ -270,9 +301,9 @@ function Feed:ScrollToBottom(preserveHistory, defer)
     local function go()
         if self.scrollRequest ~= request then return end
         if not self.historyMode and self.growthDirection == 'top' then
-            self.scrollFrame:SetVerticalScroll(0)
+            self:SetScrollOffset(0)
         else
-            self.scrollFrame:SetVerticalScroll(self.scrollFrame:GetVerticalScrollRange() or 0)
+            self:SetScrollOffset(self.scrollRange)
         end
         if self.onScrollChanged then self.onScrollChanged() end
     end
@@ -288,18 +319,14 @@ function Feed:ScrollToLiveEdge()
     local function align()
         if self.scrollRequest ~= request or self.historyMode then return end
         if self.growthDirection == 'bottom' then
-            self.scrollFrame:SetVerticalScroll(self.scrollFrame:GetVerticalScrollRange() or 0)
+            self:SetScrollOffset(self.scrollRange)
         else
-            self.scrollFrame:SetVerticalScroll(0)
+            self:SetScrollOffset(0)
         end
         if self.onScrollChanged then self.onScrollChanged() end
     end
     align()
     if C_Timer then C_Timer.After(0, align) end
-end
-
-function Feed:GetScrollOffset()
-    return self.scrollFrame:GetVerticalScroll() or 0
 end
 
 --- Restores a history offset after a full rebuild, including the deferred
@@ -311,8 +338,7 @@ function Feed:RestoreScrollOffset(offset)
     local request = self.scrollRequest
     local function restore()
         if self.scrollRequest ~= request or not self.historyMode then return end
-        local range = self.scrollFrame:GetVerticalScrollRange() or 0
-        self.scrollFrame:SetVerticalScroll(math.max(0, math.min(offset or 0, range)))
+        self:SetScrollOffset(offset or 0)
         if self.onScrollChanged then self.onScrollChanged() end
     end
     restore()
@@ -334,14 +360,8 @@ function Feed:ScrollBy(upAmount)
     end
     local function applyScroll()
         if self.scrollRequest ~= request then return end
-        local range = self.scrollFrame:GetVerticalScrollRange() or 0
-        local offset = self.scrollFrame:GetVerticalScroll() or 0
-        if enteringHistory then
-            offset = math.max(0, range - upAmount)
-        else
-            offset = math.max(0, math.min(range, offset - upAmount))
-        end
-        self.scrollFrame:SetVerticalScroll(offset)
+        local offset = enteringHistory and self.scrollRange or self:GetScrollOffset()
+        self:SetScrollOffset(offset - upAmount)
         if upAmount < 0 and self:IsAtBottom() and self.historyMode and not self.historyOnly then
             self.historyMode = false
             if self.onHistoryModeChanged then self.onHistoryModeChanged(false) end
@@ -463,10 +483,7 @@ function Feed:CaptureLayoutPositions()
     for i = 1, #self.widgets do
         local g = self.widgets[i]
         if g._displayed and g:IsShown() and g.groupData == self.groups[i] then
-            local _, relativeTo, _, _, y = g:GetPoint(1)
-            if relativeTo == self.scrollChild and type(y) == 'number' then
-                snapshot[g] = { y = y, group = g.groupData }
-            end
+            snapshot[g] = { y = g._feedY, group = g.groupData }
         end
     end
     return snapshot
@@ -487,7 +504,7 @@ function Feed:AnimateLayout(moves, fromOffset, targetOffset, followBottom)
                     move.fromY + (move.toY - move.fromY) * eased)
             end
             if self.layoutFollowBottom then
-                self.scrollFrame:SetVerticalScroll(fromOffset + (targetOffset - fromOffset) * eased)
+                self:SetScrollOffset(fromOffset + (targetOffset - fromOffset) * eased)
             end
         end,
         function()
@@ -496,7 +513,7 @@ function Feed:AnimateLayout(moves, fromOffset, targetOffset, followBottom)
                 Widgets.AnchorGroup(move.group, self.scrollChild, move.toY)
             end
             if self.layoutFollowBottom then
-                self.scrollFrame:SetVerticalScroll(targetOffset)
+                self:SetScrollOffset(targetOffset)
             end
             if self.layoutAnimation == animation then
                 self.layoutAnimation = nil
@@ -544,7 +561,7 @@ function Feed:Layout(animate, snapshot, followBottom, fromOffset)
     local contentHeight = plan.contentHeight
     self.contentHeight = contentHeight
 
-    local viewHeight = self.scrollFrame:GetHeight() or 0
+    local viewHeight = self:GetViewportHeight()
     local spacerHeight = 0
     if not historyVisible and self.growthDirection == 'bottom' then
         spacerHeight = math.max(viewHeight - contentHeight - PADDING * 2, 0)
@@ -556,17 +573,9 @@ function Feed:Layout(animate, snapshot, followBottom, fromOffset)
     for i = 1, #self.widgets do
         local g = self.widgets[i]
         if displayed[i] then
+            y = y + (plan.gapBefore[i] or 0)
             local targetY = -(spacerHeight + PADDING + y)
-            local displayedHeight = g._metrics.heights[plan.firstByGroup[i]] or g:GetHeight()
-            if plan.oversizedGroup == i then
-                -- The ScrollFrame clips the oversized row. Its full measured
-                -- height keeps a range so bottom growth can reveal its newest end.
-                displayedHeight = g._metrics.heights[plan.firstByGroup[i]] or displayedHeight
-            end
-            if g:GetHeight() ~= displayedHeight then
-                g:SetHeight(displayedHeight)
-                g.background:SetHeight(displayedHeight)
-            end
+            local displayedHeight = g._metrics.heights[plan.firstByGroup[i]]
             local origin = snapshot[g]
             local startY = origin and origin.group == self.groups[i] and origin.y or nil
             if animate and startY and math.abs(startY - targetY) > 0.5 then
@@ -575,7 +584,7 @@ function Feed:Layout(animate, snapshot, followBottom, fromOffset)
             else
                 Widgets.AnchorGroup(g, self.scrollChild, targetY)
             end
-            y = y + g:GetHeight() + GROUP_GAP
+            y = y + displayedHeight
             g:Show()
             Widgets.ApplyDisplayAlpha(g, historyVisible)
         end
@@ -584,10 +593,12 @@ function Feed:Layout(animate, snapshot, followBottom, fromOffset)
 
     local contentPadding = contentHeight > 0 and PADDING * 2 or 0
     local childHeight = math.max(spacerHeight + contentHeight + contentPadding, viewHeight)
+    -- Secret text can make the native scroll range opaque. Both dimensions
+    -- here come from the feed's layout, including its fixed-height fallbacks.
+    self.scrollRange = childHeight - viewHeight
     self.scrollChild:SetHeight(childHeight)
     if animate then
-        local targetOffset = self.growthDirection == 'bottom'
-            and math.max(childHeight - viewHeight, 0) or 0
+        local targetOffset = self.growthDirection == 'bottom' and self.scrollRange or 0
         self:AnimateLayout(moves, fromOffset or self:GetScrollOffset(),
             targetOffset, followBottom)
     end
@@ -597,7 +608,7 @@ end
 function Feed:SetViewportHeight(height)
     if self.viewportHeight == height then return end
     self.viewportHeight = height
-    if self.scrollFrame:GetHeight() ~= height then self.scrollFrame:SetHeight(height) end
+    self.scrollFrame:SetHeight(height)
     self:Layout(false)
 end
 

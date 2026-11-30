@@ -38,7 +38,7 @@ function categoryHeaders:Create()
 end
 
 ---@param data CategorizedItemSet
----@param offset number
+---@param offset number Vertical offset in the catalog
 ---@param parent Frame
 ---@param collapsedCategories table
 ---@param callback function
@@ -54,7 +54,8 @@ function categoryHeaders.itemProto:Build(data, offset, parent, collapsedCategori
     frame:SetParent(parent)
     frame:SetSize(itemWidth, itemHeight)
     frame:ClearAllPoints()
-    frame:SetPoint('TOP', 0, -((offset - 1) * itemHeight))
+    frame:SetPoint('TOP', parent, 'TOP', 0, -offset)
+    self.height = itemHeight
 
     if collapsedCategories[data.key] then
         frame:GetNormalTexture():SetVertexColor(1, 0, 0, 1)
@@ -64,7 +65,8 @@ function categoryHeaders.itemProto:Build(data, offset, parent, collapsedCategori
 
     frame.typeContainer:SetSize(session.Settings.Defaults.Columns.Icon * columnScale, itemHeight)
     frame.type:SetTexture(utils.GetCategoyIcon(data.key))
-    frame.type:SetSize(24 * columnScale, 24 * columnScale)
+    local iconSize = math.min(24 * columnScale, itemHeight - 4)
+    frame.type:SetSize(iconSize, iconSize)
 
     frame.nameContainer:SetSize(session.Settings.Defaults.Columns.Name * columnScale, itemHeight)
     frame.name:SetText(data.name .. ' (' .. data.count .. ')')
@@ -99,15 +101,8 @@ end
 function categoryHeaders:_DoCreate()
     local i = setmetatable({}, { __index = categoryHeaders.itemProto })
 
-    local font = database:GetFont()
-    local itemHeight = database:GetItemViewHeight()
-    local itemWidth = database:GetInventoryViewWidth()
-    local columnScale = utils:GetColumnScale()
-    local fontSize = utils:GetFontScale()
-
     ---@type CategoryHeaderItem|Button
     local f = CreateFrame('Button')
-    f:SetSize(itemWidth, itemHeight)
 
     f:RegisterForClicks('LeftButtonUp')
 
@@ -119,12 +114,9 @@ function categoryHeaders:_DoCreate()
     -- type
     local type = CreateFrame('Frame', nil, f)
     type:SetPoint('LEFT', f, 'LEFT', 8, 0)
-    type:SetHeight(itemHeight)
-    type:SetWidth(session.Settings.Defaults.Columns.Icon * columnScale)
 
     local typeTex = type:CreateTexture(nil, 'ARTWORK')
     typeTex:SetPoint('CENTER', type, 'CENTER')
-    typeTex:SetSize(24 * columnScale, 24 * columnScale)
 
     f.typeContainer = type
     f.type = typeTex
@@ -132,12 +124,11 @@ function categoryHeaders:_DoCreate()
     -- Name
     local name = CreateFrame('Frame', nil, f)
     name:SetPoint('LEFT', type, 'RIGHT', 8, 0)
-    name:SetHeight(itemHeight)
-    name:SetWidth(session.Settings.Defaults.Columns.Name * columnScale)
     local nameText = name:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
     nameText:SetAllPoints(name)
     nameText:SetJustifyH('LEFT')
-    nameText:SetFont(font.path, fontSize)
+    nameText:SetMaxLines(1)
+    nameText:SetWordWrap(false)
 
     f.nameContainer = name
     f.name = nameText
@@ -158,11 +149,8 @@ function categoryHeaders:CreateRenderer(collapsedCategories, onCollapse)
         create = function()
             local component = self:Create()
             component.frame = component.widget
-            component.height = database:GetItemViewHeight()
             function component:bind(section, offset, parent)
-                self:Build(section.data, math.floor(offset / database:GetItemViewHeight()) + 1, parent,
-                    collapsedCategories, onCollapse)
-                self.height = database:GetItemViewHeight()
+                self:Build(section.data, offset, parent, collapsedCategories, onCollapse)
             end
             function component:reset() self:Clear() end
             return component

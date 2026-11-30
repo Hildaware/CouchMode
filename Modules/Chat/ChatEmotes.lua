@@ -1,6 +1,7 @@
 -- All emotes on one surface, selected by a smoothed, center-relative pointer.
 local _, addon = ...
 local chat = addon.Chat
+local Input = addon.ChatInput
 local TAB = chat.COMPOSER_TABS
 local function db() return addon.db.profile.chat end
 local ICON_SHEET = 'Interface\\AddOns\\CouchMode\\Resources\\Media\\Emotes\\emote-icons-focused.tga'
@@ -139,7 +140,7 @@ function chat:BuildComposerEmotes(page)
         button.centerX, button.centerY = x + width / 2, y + height / 2
         button:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8',
             edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-        button.emoteName = spec.label or emoteLabel(spec[1], spec[2])
+        button.emoteName = spec.label or (emoteCommand(spec[1]) or spec[2]):gsub('^/', '')
         button.icon = button:CreateTexture(nil, 'ARTWORK')
         local iconSize = math.min(50, width - 4, height - 4)
         button.icon:SetSize(iconSize, iconSize)
@@ -314,24 +315,30 @@ function chat:UpdateComposerEmotePointer(elapsed)
 end
 
 function chat:PerformComposerEmoteToken(token)
-    local perform = C_ChatInfo and C_ChatInfo.PerformEmote or DoEmote
-    if not perform then return false, 'Emotes are unavailable on this client.' end
     performingComposerEmote = true
-    local ok, restricted = pcall(perform, token)
+    local success = addon.Utils.TryPerformEmote(token)
     performingComposerEmote = false
-    if not ok then
-        geterrorhandler()(restricted)
-        return false, 'Unable to perform this emote.'
+    if success then
+        db().composerEmoteHistory = recentEmotes(token)
+        return true
     end
-    -- Blizzard's slash-command handler treats a true return as restricted.
-    if restricted == true then return false, 'This emote cannot be performed right now.' end
-    db().composerEmoteHistory = recentEmotes(token)
-    return true
+
+    local command = nativeEmoteCommand(token)
+    local editBox = Input:GetEditBox()
+    if not command or not editBox then return false, 'This emote cannot be performed right now.' end
+
+    -- Hand restricted emotes to Blizzard's normal chat submit action.
+    self:CloseComposer()
+    self:FocusInput()
+    local text = '/' .. command
+    editBox:SetText(text)
+    editBox:SetCursorPosition(#text)
+    return false
 end
 
 function chat:PerformComposerEmote()
     local spec = emotes[self.composer.emoteIndex or 0]
     if not spec then return end
     local success, errorText = self:PerformComposerEmoteToken(spec[1])
-    if success then self:CloseComposer() else self:SetComposerStatus(errorText) end
+    if success then self:CloseComposer() elseif errorText then self:SetComposerStatus(errorText) end
 end

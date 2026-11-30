@@ -53,26 +53,44 @@ function chat:CopyMessage(text)
     self:ShowCopyDialog(text)
 end
 
-function chat:ShowCopyDialog(text)
-    if not self.copyDialog then
-        local f = CreateFrame('Frame', 'CouchModeChatCopy', UIParent, 'BasicFrameTemplateWithInset')
-        f:SetSize(440, 220)
-        f:SetPoint('CENTER')
-        f:SetFrameStrata('DIALOG')
-        f:EnableMouse(true)
-        f:SetMovable(true)
-        f:RegisterForDrag('LeftButton')
-        f:SetScript('OnDragStart', f.StartMoving)
-        f:SetScript('OnDragStop', f.StopMovingOrSizing)
-        f.TitleText:SetText('Copy Message')
-        f:SetScript('OnHide', function() chat:HistoryCopyDialogClosed() end)
-        if f.EnableGamePadButton then
-            f:EnableGamePadButton(true)
-            f:SetScript('OnGamePadButtonDown', function(_, key)
-                if key == 'PAD2' then f:Hide() end
-            end)
-        end
+local function getMessageDialog()
+    if chat.messageDialog then return chat.messageDialog end
 
+    local f = CreateFrame('Frame', 'CouchModeChatMessage', UIParent, 'BasicFrameTemplateWithInset')
+    f:Hide()
+    f:SetPoint('CENTER')
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag('LeftButton')
+    f:SetScript('OnDragStart', f.StartMoving)
+    f:SetScript('OnDragStop', f.StopMovingOrSizing)
+    f:SetScript('OnHide', function()
+        if f.message then chat:SetTextPlain(f.message, '') end
+        chat:HistoryMessageDialogClosed()
+    end)
+    if f.EnableGamePadButton then
+        f:EnableGamePadButton(true)
+        f:SetScript('OnGamePadButtonDown', function(_, key)
+            if key == 'PAD2' then f:Hide() end
+        end)
+    end
+    chat.messageDialog = f
+    return f
+end
+
+local function showMessageDialog(f)
+    if chat:IsHistoryModeOpen() then
+        f:SetFrameStrata('TOOLTIP')
+        chat:HistoryMessageDialogOpened()
+    else
+        f:SetFrameStrata('DIALOG')
+    end
+    f:Show()
+end
+
+function chat:ShowCopyDialog(text)
+    local f = getMessageDialog()
+    if not f.edit then
         local eb = CreateFrame('EditBox', nil, f, 'InputBoxTemplate')
         eb:SetMultiLine(true)
         eb:SetSize(410, 165)
@@ -81,17 +99,40 @@ function chat:ShowCopyDialog(text)
         eb:SetScript('OnChar', function() end) -- read-only: block edits, allow selection
         eb:SetScript('OnEscapePressed', function() f:Hide() end)
         f.edit = eb
-        self.copyDialog = f
     end
-    self.copyDialog.edit:SetText(safeText(text))
-    self.copyDialog.edit:HighlightText()
-    if self:IsHistoryModeOpen() then
-        self.copyDialog:SetFrameStrata('TOOLTIP')
-        self:HistoryCopyDialogOpened()
-    else
-        self.copyDialog:SetFrameStrata('DIALOG')
+    if f.message then
+        self:SetTextPlain(f.message, '')
+        f.message:Hide()
     end
-    self.copyDialog:Show()
+    f:SetSize(440, 220)
+    f.TitleText:SetText('Copy Message')
+    f.edit:Show()
+    f.edit:SetText(safeText(text))
+    f.edit:HighlightText()
+    showMessageDialog(f)
+end
+
+function chat:ShowFullMessage(msg)
+    local f = getMessageDialog()
+    if not f.message then
+        local body = f:CreateFontString(nil, 'OVERLAY', 'ChatFontNormal')
+        body:SetPoint('TOPLEFT', f, 'TOPLEFT', 18, -38)
+        body:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -18, 18)
+        body:SetJustifyH('LEFT')
+        body:SetJustifyV('TOP')
+        body:SetWordWrap(true)
+        body:SetNonSpaceWrap(true)
+        f.message = body
+    end
+    if f.edit then f.edit:Hide() end
+    f:SetSize(640, 320)
+    f.TitleText:SetText('Chat Message')
+    local font = self:FontMetrics().msg
+    f.message:SetFont(font.face, font.size, 'OUTLINE')
+    self:StyleLine(f.message, msg)
+    self:SetTextPlain(f.message, msg.text)
+    f.message:Show()
+    showMessageDialog(f)
 end
 
 --- Builds actions from the selected message, so mouse and controller menus
@@ -103,6 +144,10 @@ function chat:BuildMessageActions(msg, includeLinks)
     local actions = {}
     local function add(label, run)
         actions[#actions + 1] = { label = label, run = run }
+    end
+    if msg.protected then
+        add('Read full message', function() chat:ShowFullMessage(msg) end)
+        return actions
     end
 
     if includeLinks and Sources.isSafe(msg.text) and type(msg.text) == 'string' then

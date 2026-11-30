@@ -128,6 +128,10 @@ local JUNK_SYSTEM_MESSAGES = {
         fallbacks = { "Can't do that while moving" },
     },
     {
+        globals = { 'SPELL_FAILED_STUNNED', 'ERR_GENERIC_STUNNED', 'ERR_ATTACK_STUNNED' },
+        fallbacks = { "Can't do that while stunned" },
+    },
+    {
         globals = { 'INTERRUPTED', 'ERR_INTERRUPTED', 'ERR_SPELL_INTERRUPTED' },
         fallbacks = { 'Interrupted' },
     },
@@ -341,14 +345,24 @@ local function takePendingAppearanceIcon(self)
     return pending and pending.icon
 end
 
+local function isKeptInChat(event)
+    return addon.Chat and addon.Chat:KeepsSystemMessageInChat(event)
+end
+
+local function normalizeVisibleSystemToast(self, event, text, sender, timestamp)
+    local settings = db()
+    if not settings.enabled or not settings.system or not self.feed then return end
+    return Sources.NormalizeSystem(event, text, timestamp, sender)
+end
+
 --- Displays system messages and system-style chat events in the system category.
 ---@param event string
 ---@param text any
 ---@param sender any
 function toasts:OnSystemMessage(event, text, sender)
+    if isKeptInChat(event) then return end
     if db().filterJunk and isJunkSystemMessage(text) then return end
-    if not db().system then return end
-    local entry = Sources.NormalizeSystem(event, text, now(), sender)
+    local entry = normalizeVisibleSystemToast(self, event, text, sender, now())
     if not entry then return end
 
     if isQuestProgressMessage(event, entry.originalText) then
@@ -364,19 +378,25 @@ function toasts:OnSystemMessage(event, text, sender)
     self:AddEntry(entry)
 end
 
+local function canShowSystemToast(self, event, text, sender)
+    if not self.registeredEvents or not self.registeredEvents[event] then return false end
+    return normalizeVisibleSystemToast(self, event, text, sender, 0) ~= nil
+end
+
 --- Whether this system line will be presented by Toasts instead of Chat.
 ---@param event string
 ---@param text any
+---@param sender any
 ---@return boolean
-function toasts:ShouldSuppressSystemMessageFromChat(event, text)
-    if db().enabled ~= true then return false end
+function toasts:ShouldSuppressSystemMessageFromChat(event, text, sender)
+    if db().enabled ~= true or isKeptInChat(event) then return false end
     if db().filterJunk and isSystemMessageEvent(event) and isJunkSystemMessage(text) then
         return true
     end
     -- Inline alerts carry status codes; missing/unsupported formatting must
     -- never leak those codes into the Chat feed as if they were messages.
     if db().system == true and event == 'CHAT_MSG_BN_INLINE_TOAST_ALERT' then return true end
-    return db().system == true and Sources.NormalizeSystem(event, text, 0) ~= nil
+    return canShowSystemToast(self, event, text, sender)
 end
 
 --- UI_ERROR_MESSAGE/UI_INFO_MESSAGE provide (messageType, text); the message
@@ -501,13 +521,13 @@ for _, event in ipairs(Sources.SYSTEM_EVENTS) do
     CHAT_SOURCES[#CHAT_SOURCES + 1] = {
         event = event,
         kind = 'system',
-        recognize = function(text) return Sources.SafeString(text) ~= nil end,
     }
 end
 
-function toasts:IsRecognizedChatLine(event, text)
+function toasts:IsRecognizedChatLine(event, text, sender)
     local spec = self.chatSourceByEvent and self.chatSourceByEvent[event]
     if not spec then return false end
+    if spec.kind == 'system' then return canShowSystemToast(self, event, text, sender) end
     if not db()[spec.kind] then return false end
     if Sources.isSecret(text) then return false end
     return spec.recognize(text) == true
@@ -517,13 +537,14 @@ end
 --- Blizzard chat; anything else leaves it untouched.
 ---@param event string
 ---@param text any
+---@param sender any
 ---@return boolean?
-function toasts:FilterChatMessage(event, text)
-    if not db().enabled then return nil end
+function toasts:FilterChatMessage(event, text, sender)
+    if not db().enabled or isKeptInChat(event) then return nil end
     if db().filterJunk and isSystemMessageEvent(event) and isJunkSystemMessage(text) then
         return true
     end
-    if self:IsRecognizedChatLine(event, text) then return true end
+    if self:IsRecognizedChatLine(event, text, sender) then return true end
     return nil
 end
 

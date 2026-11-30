@@ -5,7 +5,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 
 --- Shared utilities used by cast bar modules (CastRing, PlayerCastBar).
 ---@class CastUtil
----@field GetCastInfo      fun(isChannel: boolean): string?, integer?, integer?, integer?
+---@field GetCastInfo      fun(isChannel: boolean): string?, integer?, integer?, integer?, string?, integer?
 ---@field ApplyDragToMove  fun(frame: Frame, cfgFn: fun(): table)
 ---@field ApplyLayoutPosition fun(frame: Frame, settings: table)
 ---@field RegisterCastEvents fun(module: AceModule)
@@ -14,15 +14,51 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 ---@field UpdateTimer      fun(fontString: FontString, endTime: number, lastText: string): string, number
 addon.CastUtil = {}
 local CastUtil = addon.CastUtil
+local isSecret = addon.Utils.IsSecretValue
 
---- Returns name, iconTexture, startTimeMS, endTimeMS for the player's active cast or channel.
+--- Returns the player's cast label, icon, timing, cast GUID, and empower stage count.
 function CastUtil.GetCastInfo(isChannel)
+    local name, displayName, texture, startTimeMS, endTimeMS, castGUID, numStages
     if isChannel then
-        local name, _, texture, startTimeMS, endTimeMS = UnitChannelInfo("player")
-        return name, texture, startTimeMS, endTimeMS
+        name, displayName, texture, startTimeMS, endTimeMS, _, _, _, _, numStages = UnitChannelInfo("player")
     else
-        local name, _, texture, startTimeMS, endTimeMS = UnitCastingInfo("player")
-        return name, texture, startTimeMS, endTimeMS
+        name, displayName, texture, startTimeMS, endTimeMS, _, castGUID = UnitCastingInfo("player")
+    end
+    if type(name) ~= "string" or type(startTimeMS) ~= "number" or type(endTimeMS) ~= "number"
+        or isSecret(startTimeMS) or isSecret(endTimeMS) then return end
+    if numStages and numStages > 0 then
+        local holdTimeMS = GetUnitEmpowerHoldAtMaxTime("player")
+        if isSecret(holdTimeMS) then return end
+        endTimeMS = endTimeMS + holdTimeMS
+    end
+    -- Blizzard uses the display name for the cast bar. The raw name can be an internal spell label.
+    if type(displayName) ~= "string" then displayName = "" end
+    return displayName, texture, startTimeMS, endTimeMS, castGUID, numStages
+end
+
+--- Use the cast GUID when available, and clear stale displays when the client has no matching cast.
+function CastUtil.ShouldStopCast(module, unit, castGUID, isChannel)
+    if isSecret(unit) or unit ~= "player" or module.isChannel ~= isChannel then return false end
+    local currentGUID = module.currentCastGUID
+    if not isSecret(castGUID) and castGUID and not isSecret(currentGUID) and castGUID == currentGUID then
+        return true
+    end
+    if isChannel then return not UnitChannelInfo("player") end
+    return not UnitCastingInfo("player")
+end
+
+--- Refresh the deadline when the cast timing changes. The timer also runs when the ring is hidden.
+function CastUtil.SetCastEndTime(module, endTime, stopCast)
+    if module.castExpiryTimer then
+        module.castExpiryTimer:Cancel()
+        module.castExpiryTimer = nil
+    end
+    module.castEndTime = endTime
+    if endTime then
+        module.castExpiryTimer = C_Timer.NewTimer(math.max(endTime - GetTime(), 0), function()
+            module.castExpiryTimer = nil
+            stopCast(module)
+        end)
     end
 end
 
@@ -54,7 +90,7 @@ function CastUtil.ApplyLayoutPosition(frame, settings)
     end
 end
 
---- Registers the nine player spellcast/channel events on an AceEvent module.
+--- Registers player spellcast and channel events on an AceEvent module.
 --- The module must implement: OnCastStart, OnCastStop, OnCastDelayed,
 --- OnChannelStart, OnChannelStop, OnChannelUpdate.
 ---@param module AceModule
@@ -69,8 +105,9 @@ function CastUtil.RegisterCastEvents(module)
     module:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START", "OnChannelStart")
     module:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP", "OnChannelStop")
     module:RegisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "OnChannelUpdate")
-    module:RegisterEvent("UNIT_SPELLCAST_EMPOWER_START", "OnChannelStart")
-    module:RegisterEvent("UNIT_SPELLCAST_EMPOWER_STOP", "OnChannelStop")
+    addon.Utils.RegisterEventIfValid(module, "UNIT_SPELLCAST_EMPOWER_START", "OnChannelStart")
+    addon.Utils.RegisterEventIfValid(module, "UNIT_SPELLCAST_EMPOWER_STOP", "OnChannelStop")
+    addon.Utils.RegisterEventIfValid(module, "UNIT_SPELLCAST_EMPOWER_UPDATE", "OnChannelUpdate")
 end
 
 --- Returns r, g, b, a for the cast color from a module's config table.

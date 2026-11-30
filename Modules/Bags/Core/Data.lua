@@ -120,6 +120,7 @@ end
 function database:SetInventoryViewWidth(width)
     database.internal.InventoryFrame.Size.X = width
     bagsModule.Inventory:UpdateGUI(enums.InventoryType.Inventory)
+    bagsModule.Bank:UpdateGUI(enums.InventoryType.Bank)
 end
 
 function database:GetInventoryViewWidth()
@@ -133,6 +134,7 @@ end
 function database:SetItemViewHeight(height)
     database.internal.InventoryFrame.ItemHeight = height
     bagsModule.Inventory:UpdateGUI(enums.InventoryType.Inventory)
+    bagsModule.Bank:UpdateGUI(enums.InventoryType.Bank)
 end
 
 ---@return { name: string, path: string, size: number }

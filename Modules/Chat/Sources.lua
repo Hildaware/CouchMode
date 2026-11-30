@@ -27,7 +27,7 @@ M.isSecret = isSecret
 ---@param value any
 ---@return boolean
 function M.isSafe(value)
-    return value ~= nil and not isSecret(value)
+    return not isSecret(value) and value ~= nil
 end
 
 --#endregion
@@ -68,6 +68,7 @@ M.EVENTS_BY_CATEGORY = {
         'CHAT_MSG_RAID_WARNING',
         'CHAT_MSG_INSTANCE_CHAT',
         'CHAT_MSG_INSTANCE_CHAT_LEADER',
+        'CHAT_MSG_PING',
     },
     GUILD = {
         'CHAT_MSG_GUILD',
@@ -83,6 +84,9 @@ M.EVENTS_BY_CATEGORY = {
     },
     SYSTEM = {
         'CHAT_MSG_SYSTEM',
+        'CHAT_MSG_BG_SYSTEM_ALLIANCE',
+        'CHAT_MSG_BG_SYSTEM_HORDE',
+        'CHAT_MSG_BG_SYSTEM_NEUTRAL',
         'CHAT_MSG_CHANNEL_NOTICE',
         'CHAT_MSG_CHANNEL_NOTICE_USER',
         'CHAT_MSG_IGNORED',
@@ -165,6 +169,12 @@ end
 function M.IsGroupNpc(event)
     return event == 'CHAT_MSG_MONSTER_PARTY' or event == 'CHAT_MSG_MONSTER_WHISPER'
         or event == 'CHAT_MSG_RAID_BOSS_WHISPER'
+end
+
+--- Blizzard displays these notices as a colored line with no speaker.
+function M.IsBattlegroundNotice(event)
+    return event == 'CHAT_MSG_BG_SYSTEM_ALLIANCE' or event == 'CHAT_MSG_BG_SYSTEM_HORDE'
+        or event == 'CHAT_MSG_BG_SYSTEM_NEUTRAL'
 end
 
 --#endregion
@@ -282,6 +292,10 @@ end
 ---@field clock       string   Wall-clock HH:MM:SS
 ---@field lineID      number?  Blizzard line id (nil when unavailable/secret)
 ---@field text        string   Raw display text (may be a secret value)
+---@field protected   boolean? Display-only message with protected fields
+---@field battlegroundSystem boolean? System notice received during a battleground
+---@field displaySender string? Sender label for a protected record
+---@field displayGUID string? Sender GUID for native presentation APIs
 ---@field emoteText   string?  Emote display text with resolved identity colors
 ---@field sender      string?  Sender display name
 ---@field guid        string?  Sender GUID
@@ -293,7 +307,7 @@ end
 ---@field languageID  number?
 ---@field flags       string?  special flags (GM/AFK/DND/DEV/BOSS)
 ---@field bnSenderID  number?
----@field isBN        boolean
+---@field isBN        boolean?
 ---@field npcId       number?
 ---@field displayId   number?
 ---@field unitToken   string?
@@ -356,48 +370,60 @@ function M.Normalize(event, timestamp, clock, ...)
     if isSecret(hideInLetterbox) then hideInLetterbox = nil end
     if hideInLetterbox == true then return nil end
 
-    local direction = M.IsOutgoingEvent(event) and 'out' or 'in'
-    if direction == 'in' and guid and not isSecret(guid) then
-        local playerGUID = UnitGUID and UnitGUID('player')
-        if playerGUID and not isSecret(playerGUID) and playerGUID == guid then
-            direction = 'out'
-        end
-    end
-    if direction == 'in' and sender and not isSecret(sender) and UnitName then
-        local playerName = UnitName('player')
-        if playerName and not isSecret(playerName) and playerName == sender then
-            direction = 'out'
-        end
-    end
-
     local record = {
         event = event,
         type = M.ShortType(event),
         category = category,
-        direction = direction,
+        direction = M.IsOutgoingEvent(event) and 'out' or 'in',
         timestamp = timestamp,
         clock = clock,
         lineID = safeNumber(lineID),
         text = text,
-        sender = safeString(sender),
-        guid = safeString(guid),
         channelName = safeString(channelName),
         channelBase = safeString(channelBase),
         channelID = safeNumber(channelID),
         zoneChannelID = safeNumber(zoneChannelID),
-        language = safeString(language),
-        -- Zero is Universal, which must remain distinguishable from missing data.
-        languageID = not isSecret(languageID) and type(languageID) == 'number' and languageID or nil,
-        flags = safeString(flags),
-        bnSenderID = safeNumber(bnSenderID),
-        isBN = (bnSenderID ~= nil and not isSecret(bnSenderID) and bnSenderID ~= 0) or false,
     }
 
-    -- Whisper display name: prefer the realm-qualified "playerName2" when present.
-    if record.category == 'WHISPER' then
-        record.sender = safeString(sender2) or record.sender
+    local whisper = category == 'WHISPER'
+    if isSecret(text) or isSecret(sender) or (whisper and isSecret(sender2))
+        or isSecret(guid) or isSecret(bnSenderID) then
+        record.protected = true
+        if category ~= 'NPC' and category ~= 'SYSTEM' then record.displayGUID = guid end
+        if whisper and isSecret(sender2) then
+            record.displaySender = sender2
+        elseif isSecret(sender) then
+            record.displaySender = sender
+        else
+            record.displaySender = (whisper and safeString(sender2)) or safeString(sender)
+        end
+        return record
     end
 
+    local safeGuid = safeString(guid)
+    local safeSender = safeString(sender)
+    if record.direction == 'in' and safeGuid then
+        local playerGUID = UnitGUID and UnitGUID('player')
+        if not isSecret(playerGUID) and playerGUID == safeGuid then
+            record.direction = 'out'
+        end
+    end
+    if record.direction == 'in' and safeSender and UnitName then
+        local playerName = UnitName('player')
+        if not isSecret(playerName) and playerName == safeSender then
+            record.direction = 'out'
+        end
+    end
+
+    -- Whisper display name: prefer the realm-qualified "playerName2" when present.
+    record.sender = (whisper and safeString(sender2)) or safeSender
+    record.guid = safeGuid
+    record.language = safeString(language)
+    -- Zero is Universal, which must remain distinguishable from missing data.
+    record.languageID = not isSecret(languageID) and type(languageID) == 'number' and languageID or nil
+    record.flags = safeString(flags)
+    record.bnSenderID = safeNumber(bnSenderID)
+    record.isBN = record.bnSenderID ~= nil
     return record
 end
 

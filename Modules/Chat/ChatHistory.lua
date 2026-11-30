@@ -56,7 +56,7 @@ chat.historyActionIndex = 1
 chat.historyActionFirst = 1
 chat.historyHeldDirection = nil
 chat.historyHoldRemaining = 0
-chat.historyCopyOpen = false
+chat.historyMessageDialogOpen = false
 chat.historyNativeBindings = nil
 chat.historyNativeActive = false
 chat.historySelectionRequest = 0
@@ -131,15 +131,15 @@ end
 function chat:UpdateHistoryScrollBar()
     local track, feed = self.historyScrollTrack, self.historyFeed
     if not track or not feed then return end
-    local range = feed.scrollFrame:GetVerticalScrollRange() or 0
+    local range = feed:GetScrollRange()
     track:SetShown(range > 1)
     if range <= 1 then return end
     local height = track:GetHeight() or 0
     if height <= 0 then return end
-    local viewport = feed.viewportHeight or feed.scrollFrame:GetHeight() or 0
+    local viewport = feed:GetViewportHeight()
     local thumbHeight = math.min(height, math.max(30, height * viewport / (viewport + range)))
     local travel = height - thumbHeight
-    local offset = math.max(0, math.min(feed:GetScrollOffset(), range))
+    local offset = feed:GetScrollOffset()
     track.thumb:SetHeight(thumbHeight)
     track.thumb:ClearAllPoints()
     track.thumb:SetPoint('TOPLEFT', track, 'TOPLEFT', 0, -(offset / range) * travel)
@@ -170,19 +170,19 @@ function chat:ShowHistoryHighlight()
     self.historyHighlight = highlight
 end
 
-local function historyLine(chatModule)
+local function historyLinePosition(chatModule)
     local selected = chatModule.historySelection
-    local widget = selected and chatModule.historyFeed and chatModule.historyFeed.widgets[selected.group]
-    return widget and widget.lines[selected.message]
+    local feed = chatModule.historyFeed
+    if not selected or not feed then return end
+    local top, bottom = feed:GetMessageBounds(selected.group, selected.message)
+    if not top then return end
+    local viewTop = -feed:GetScrollOffset()
+    return -top, -bottom, viewTop, viewTop - feed:GetViewportHeight()
 end
 
 function chat:ScrollHistorySelectionIntoView(direction)
-    local line = historyLine(self)
-    local viewport = self.historyFeed and self.historyFeed.scrollFrame
-    if not line or not viewport then return end
-    local top, bottom = line:GetTop(), line:GetBottom()
-    local viewTop, viewBottom = viewport:GetTop(), viewport:GetBottom()
-    if not top or not bottom or not viewTop or not viewBottom then return end
+    local top, bottom, viewTop, viewBottom = historyLinePosition(self)
+    if not top then return end
     local padding = 10
     local height = viewTop - viewBottom - padding * 2
     local delta
@@ -244,7 +244,7 @@ function chat:MoveHistorySelection(direction)
         self:MoveHistoryAction(direction)
         return
     end
-    if self.historyCopyOpen then return end
+    if self.historyMessageDialogOpen then return end
     local selected = self.historySelection
     if not selected then
         self:SelectNewestHistoryMessage()
@@ -253,11 +253,8 @@ function chat:MoveHistorySelection(direction)
 
     -- A single message may be taller than the viewport. Reveal all of it
     -- before moving to its neighbor so controller readers cannot skip text.
-    local line = historyLine(self)
-    local viewport = self.historyFeed.scrollFrame
-    local top, bottom = line and line:GetTop(), line and line:GetBottom()
-    local viewTop, viewBottom = viewport:GetTop(), viewport:GetBottom()
-    if top and bottom and viewTop and viewBottom then
+    local top, bottom, viewTop, viewBottom = historyLinePosition(self)
+    if top then
         local remaining = direction < 0 and (top - viewTop + 10) or (viewBottom + 10 - bottom)
         if remaining > 2 and top - bottom > viewTop - viewBottom - 20 then
             self.historyFeed:ScrollBy(direction < 0
@@ -444,7 +441,7 @@ function chat:RunHistoryAction(index)
 end
 
 function chat:OpenHistoryActions()
-    if self.historyCopyOpen then return end
+    if self.historyMessageDialogOpen then return end
     local message = self.historySelection and self.historySelection.value
     if not message then return end
     self.historyActions = self:BuildMessageActions(message, true)
@@ -455,13 +452,13 @@ function chat:OpenHistoryActions()
     self:RefreshHistoryLegend()
 end
 
-function chat:HistoryCopyDialogOpened()
-    self.historyCopyOpen = true
+function chat:HistoryMessageDialogOpened()
+    self.historyMessageDialogOpen = true
     self:RefreshHistoryLegend()
 end
 
-function chat:HistoryCopyDialogClosed()
-    self.historyCopyOpen = false
+function chat:HistoryMessageDialogClosed()
+    self.historyMessageDialogOpen = false
     self:RefreshHistoryLegend()
 end
 
@@ -481,14 +478,14 @@ function chat:HistoryGamepadButton(key, isDown)
     if not isDown then return key == 'PADLSHOULDER' or key == 'PADRSHOULDER'
         or key == 'PAD1' or key == 'PAD2' end
     if key == 'PADLSHOULDER' then
-        if not self.historyActions and not self.historyCopyOpen then self:CycleFilter(-1) end
+        if not self.historyActions and not self.historyMessageDialogOpen then self:CycleFilter(-1) end
     elseif key == 'PADRSHOULDER' then
-        if not self.historyActions and not self.historyCopyOpen then self:CycleFilter(1) end
+        if not self.historyActions and not self.historyMessageDialogOpen then self:CycleFilter(1) end
     elseif key == 'PAD1' then
         if self.historyActions then self:RunHistoryAction(self.historyActionIndex)
-        elseif not self.historyCopyOpen then self:OpenHistoryActions() end
+        elseif not self.historyMessageDialogOpen then self:OpenHistoryActions() end
     elseif key == 'PAD2' then
-        if self.historyCopyOpen and self.copyDialog then self.copyDialog:Hide()
+        if self.historyMessageDialogOpen and self.messageDialog then self.messageDialog:Hide()
         elseif self.historyActions then self:CloseHistoryActions()
         else self:CloseHistoryMode() end
     else
@@ -697,8 +694,7 @@ function chat:BuildHistoryMode()
         local scale = self:GetEffectiveScale()
         local top = self:GetTop() * scale
         local fraction = math.max(0, math.min(1, (top - cursorY) / (self:GetHeight() * scale)))
-        local range = feed.scrollFrame:GetVerticalScrollRange() or 0
-        feed.scrollFrame:SetVerticalScroll(range * fraction)
+        feed:SetScrollOffset(feed:GetScrollRange() * fraction)
         chat:UpdateHistoryScrollBar()
     end)
     self.historyScrollTrack = track
@@ -723,7 +719,7 @@ function chat:BuildHistoryMode()
                 keys = { 'PAD1' },
                 label = function() return chat.historyActions and 'Select' or 'Actions' end,
                 show = function()
-                    return not chat.historyCopyOpen
+                    return not chat.historyMessageDialogOpen
                         and (chat.historyActions ~= nil or chat.historySelection ~= nil)
                 end,
             },
@@ -731,14 +727,14 @@ function chat:BuildHistoryMode()
                 keys = { 'DIRPADVERTICAL' },
                 label = function() return chat.historyActions and 'Actions' or 'Messages' end,
                 show = function()
-                    return not chat.historyCopyOpen
+                    return not chat.historyMessageDialogOpen
                         and (chat.historyActions ~= nil or chat.historySelection ~= nil or #chat.groups > 0)
                 end,
             },
             {
                 keys = { 'PADLSHOULDER', 'PADRSHOULDER' },
                 label = 'Filters',
-                show = function() return not chat.historyActions and not chat.historyCopyOpen end,
+                show = function() return not chat.historyActions and not chat.historyMessageDialogOpen end,
             },
             {
                 keys = { 'PAD2' },
@@ -861,7 +857,7 @@ function chat:HistoryOnHide()
     if self.historyFrame then self.historyFrame:SetAlpha(1) end
     self.historySelectionRequest = self.historySelectionRequest + 1
     self:CloseHistoryActions()
-    if self.copyDialog and self.historyCopyOpen then self.copyDialog:Hide() end
+    if self.messageDialog and self.historyMessageDialogOpen then self.messageDialog:Hide() end
     self:DeactivateHistoryController()
     self:ClearHistoryHighlight()
     self.historySelection = nil

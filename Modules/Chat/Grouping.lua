@@ -52,6 +52,7 @@ end
 ---@return boolean
 function M.ShouldGroup(prev, next, window)
     if not prev or not next then return false end
+    if prev.protected or next.protected then return false end
     if prev.category ~= next.category then return false end
     if (prev.direction or 'in') ~= (next.direction or 'in') then return false end
 

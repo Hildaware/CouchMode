@@ -99,7 +99,7 @@ end
 ---@param height number
 ---@param iconColumnWidth number?
 function itemRow.SetGeometry(frame, width, height, iconColumnWidth)
-    local iconSize = math.max(1, height - 6)
+    local iconSize = math.max(1, math.min(height - 6, iconColumnWidth or height))
     frame:SetSize(width, height)
     frame.iconContainer:SetSize(iconColumnWidth or iconSize, iconSize)
     frame.icon.frame:SetSize(iconSize, iconSize)

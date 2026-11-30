@@ -48,6 +48,12 @@ function chat:FadeInText(fs, duration)
     if not fs then return end
     self:CancelTextFade(fs)
 
+    if fs._secretText then
+        fs._fadedText = nil
+        fs:SetAlpha(1)
+        return
+    end
+
     local text = fs:GetText() or ''
     if not db().revealText then
         fs._fadedText = text
@@ -77,6 +83,14 @@ end
 ---@param text string?
 function chat:SetTextPlain(fs, text)
     self:CancelReveal(fs)
+    local secret = isSecret(text)
+    local wasSecret = fs._secretText
+    fs._secretText = secret
+    if secret then
+        fs:SetText(text)
+        return
+    end
+    if wasSecret and fs.ClearText then fs:ClearText() end
     fs:SetText(text or '')
 end
 
@@ -126,10 +140,15 @@ end
 ---@param text string?
 function chat:Reveal(fs, text)
     if not fs then return end
+    if isSecret(text) then
+        fs._revealedText = nil
+        self:SetTextPlain(fs, text)
+        return
+    end
     self:CancelReveal(fs)
     text = text or ''
 
-    if not db().revealText or isSecret(text) then
+    if not db().revealText then
         fs._revealedText = text
         fs:SetText(text)
         return

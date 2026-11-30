@@ -418,6 +418,11 @@ function UnitFrameMixin:SetPortraitWhirlActive(active)
     self.portraitWhirlActive = active
     local targetAlpha = active and 1 or 0
     local currentAlpha = self.portraitWhirl:GetAlpha()
+    if isSecret(currentAlpha) then
+        -- Use the last requested opacity when the client hides the current alpha.
+        currentAlpha = self.portraitWhirlFadeTarget or 0
+    end
+    self.portraitWhirlFadeTarget = targetAlpha
     self.portraitWhirlFade:Stop()
     self.portraitWhirl:SetAlpha(currentAlpha)
 
@@ -432,7 +437,6 @@ function UnitFrameMixin:SetPortraitWhirlActive(active)
         return
     end
 
-    self.portraitWhirlFadeTarget = targetAlpha
     self.portraitWhirlFadeAlpha:SetFromAlpha(currentAlpha)
     self.portraitWhirlFadeAlpha:SetToAlpha(targetAlpha)
     self.portraitWhirlFade:Play()
@@ -649,6 +653,7 @@ end
 function UnitFrameMixin:SetPreview(enabled, data)
     self.preview = enabled
     self.previewData = enabled and (data or {}) or nil
+    self:SetAttribute('unit', not enabled and self.unit or nil)
     self:EnableMouse(not enabled)
     if enabled and self.auraRows then
         addon.AuraDisplay.SetUnit(self.auraRows.buffs, nil)
@@ -724,14 +729,14 @@ addon.UnitFrame = {}
 --- handles unit events and visibility; this component handles presentation.
 ---@param parent Frame
 ---@param unit string
----@param opts? { width?: number, height?: number, resolveSpecIcon?: fun(unit: string): number|string? }
+---@param opts? { name?: string, width?: number, height?: number, resolveSpecIcon?: fun(unit: string): number|string? }
 ---@return Button
 function addon.UnitFrame.Create(parent, unit, opts)
     opts = opts or {}
     if not UnitPopup_OpenMenu and UnitPopup_ShowMenu and not legacyMenu then
         legacyMenu = CreateFrame('Frame', 'CouchModeUnitPopup', UIParent, 'UIDropDownMenuTemplate')
     end
-    local frame = CreateFrame('Button', nil, parent, 'SecureUnitButtonTemplate')
+    local frame = CreateFrame('Button', opts.name, parent, 'SecureUnitButtonTemplate')
     Mixin(frame, UnitFrameMixin)
     frame.unit = unit
     frame.resolveSpecIcon = opts.resolveSpecIcon

@@ -228,7 +228,7 @@ function chat:ActivateComposerRingSlice()
     if not slice or not slice:IsEnabled() then return end
     if ring.page == 'emotes' then
         local success, errorText = self:PerformComposerEmoteToken(ring.emotes[index].token)
-        if success then self:CloseComposerRing() else ring.status:SetText(errorText) end
+        if success then self:CloseComposerRing() elseif errorText then ring.status:SetText(errorText) end
         return
     end
     ring.mainSelection = index

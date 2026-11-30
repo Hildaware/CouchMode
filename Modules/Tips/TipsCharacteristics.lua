@@ -7,6 +7,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 local tips = addon:GetModule('Tips')
 
 local measureWidth = addon.TipsUtils.measureWidth
+local isSecret = addon.Utils.IsSecretValue
 
 tips.CREATURE_TYPE_SET = {
     ["Beast"] = true,
@@ -71,6 +72,7 @@ function tips.buildCharacteristics()
     function container:populate(unit)
         local isPlayer = UnitIsPlayer(unit)
         if isPlayer then
+            self.info:SetVertexColor(0.6, 0.6, 0.6)
             local rpRace = addon.TRPUtils.getRPRace(unit)
             local rpClass = addon.TRPUtils.getRPClass(unit)
 
@@ -84,7 +86,7 @@ function tips.buildCharacteristics()
                     self.info:SetVertexColor(r, g, b)
                 else
                     local _, classToken = UnitClass(unit)
-                    local cc = classToken and RAID_CLASS_COLORS[classToken]
+                    local cc = not isSecret(classToken) and classToken and RAID_CLASS_COLORS[classToken]
                     if cc then self.info:SetVertexColor(cc.r, cc.g, cc.b) end
                 end
                 local rpIcon = addon.TRPUtils.getRPIcon(unit)
@@ -98,7 +100,8 @@ function tips.buildCharacteristics()
                 self.hasData = true
             else
                 local className, classToken = UnitClass(unit)
-                local cc = classToken and RAID_CLASS_COLORS[classToken]
+                local cc = not isSecret(classToken) and classToken and RAID_CLASS_COLORS[classToken]
+                if isSecret(className) then className = nil end
                 local specInfo = addon.TipsUtils and addon.TipsUtils.getSpecData(unit)
                 if cc then self.info:SetVertexColor(cc.r, cc.g, cc.b) end
                 self.classIconBorder:Show()
@@ -126,7 +129,7 @@ function tips.buildCharacteristics()
             local creatureType = UnitCreatureType(unit)
             self.info:SetText(creatureType or "")
             self.info:SetTextColor(1, 1, 1)
-            self.hasData = (creatureType ~= nil)
+            self.hasData = type(creatureType) == "string"
         end
     end
 
@@ -176,7 +179,7 @@ function tips.buildCharacteristics()
         self.hasData = false
         self.classIcon:Hide()
         self.classIconBorder:Hide()
-        self.info:SetText("")
+        if self.info.ClearText then self.info:ClearText() else self.info:SetText("") end
         self.info:SetWidth(0)
         self:SetHeight(0)
     end
