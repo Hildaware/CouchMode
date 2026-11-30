@@ -14,11 +14,11 @@ local WAITING_GRACE = 2
 local CONFIRM_DIALOG = 'CONFIRM_LOOT_ROLL'
 
 loot.choices = {
-    { id = NEED_ID, label = NEED or 'Need' },
-    { id = GREED_ID, label = GREED or 'Greed' },
-    { id = TRANSMOG_ID, label = TRANSMOGRIFY or 'Transmog' },
-    { id = DISENCHANT_ID, label = DISENCHANT or 'Disenchant' },
-    { id = PASS_ID, label = PASS or 'Pass' },
+    { id = NEED_ID, label = NEED or 'Need', atlas = 'need', texture = 'Interface\\Buttons\\UI-GroupLoot-Dice-Up' },
+    { id = GREED_ID, label = GREED or 'Greed', atlas = 'greed', texture = 'Interface\\Buttons\\UI-GroupLoot-Coin-Up' },
+    { id = TRANSMOG_ID, label = TRANSMOGRIFY or 'Transmog', atlas = 'transmog', texture = 'Interface\\Icons\\INV_Chest_Cloth_17' },
+    { id = DISENCHANT_ID, label = DISENCHANT or 'Disenchant', atlas = 'disenchant', texture = 'Interface\\Icons\\INV_Enchant_Disenchant' },
+    { id = PASS_ID, label = PASS or 'Pass', atlas = 'pass', texture = 'Interface\\Buttons\\UI-GroupLoot-Pass-Up' },
 }
 loot.choiceLabels = {}
 for _, choice in ipairs(loot.choices) do loot.choiceLabels[choice.id] = choice.label end
