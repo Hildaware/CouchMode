@@ -19,10 +19,12 @@ local THREAT_COLOR_OFFTANK = { 0.5, 0.75, 1.0 }
 
 local PLAYER_CLASS = select(2, UnitClass("player"))
 local playerIsDK = (PLAYER_CLASS == "DEATHKNIGHT")
+local playerUsesComboPoints = PLAYER_CLASS == "DRUID" or PLAYER_CLASS == "ROGUE"
 
 -- Shared table reference set by NameplatesFrame.lua — mutations are visible here.
 local active = nameplates.active
 local pendingAdds = {}
+local targetRefreshTimer
 local inBattleground = false
 local friendlyCVars = {
     "nameplateShowFriendlyPlayers",
@@ -424,7 +426,7 @@ local function attachVisiblePlates()
     end
 end
 
-local function refreshInteractionState()
+local function refreshInteractionState(refreshTargetPower)
     for unitToken, f in pairs(active) do
         local selected = isSelected(unitToken)
         local plateType = getLayoutType(unitToken)
@@ -439,11 +441,13 @@ local function refreshInteractionState()
                 f:SetFrameStrata(selected and "HIGH" or "MEDIUM")
                 updateAlpha(f, unitToken)
                 nameplates.applyName(f, unitToken, plateType)
-                if plateType == nameplates.PlateType.Full then
-                    nameplates.updatePower(f, unitToken)
-                else
+                if plateType ~= nameplates.PlateType.Full then
                     updateRoleIcon(f, unitToken)
                 end
+            end
+            -- Hard target changes can leave both plates soft-selected and full.
+            if (selectionChanged or refreshTargetPower) and f.bar:IsShown() then
+                nameplates.updatePower(f, unitToken)
             end
 
             local showName = nameplates.shouldShowName(unitToken)
@@ -460,6 +464,18 @@ local function refreshInteractionState()
             end
         end
     end
+end
+
+local function getTargetPlate()
+    local np = C_NamePlate.GetNamePlateForUnit("target")
+    if not np or np:IsForbidden() then return end
+    ---@diagnostic disable-next-line: undefined-field
+    local uf = np.UnitFrame
+    if not uf or uf:IsForbidden() then return end
+    local unitToken = uf.unit
+    if isSecret(unitToken) or type(unitToken) ~= "string" then return end
+    local f = active[unitToken]
+    if f and f:GetParent() == np and f.unitFrame == uf then return f, unitToken end
 end
 
 local function saveCVars(names)
@@ -539,7 +555,7 @@ function nameplates:OnEnable()
     self:RegisterEvent("PLAYER_LOGOUT", restoreFriendlyVisibility)
     self:RegisterEvent("NAME_PLATE_UNIT_ADDED", "OnUnitAdded")
     self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "OnUnitRemoved")
-    self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnInteractionChanged")
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnTargetDisplayChanged")
     self:RegisterEvent("UPDATE_MOUSEOVER_UNIT", "OnInteractionChanged")
     self:RegisterEvent("PLAYER_SOFT_FRIEND_CHANGED", "OnInteractionChanged")
     self:RegisterEvent("PLAYER_SOFT_ENEMY_CHANGED", "OnInteractionChanged")
@@ -583,7 +599,14 @@ function nameplates:OnEnable()
     end
     self:RegisterEvent("UNIT_POWER_FREQUENT", "OnPlayerPower")
     self:RegisterEvent("UNIT_DISPLAYPOWER", "OnPlayerPower")
+    self:RegisterEvent("UNIT_MAXPOWER", "OnPlayerPower")
     self:RegisterEvent("PLAYER_TALENT_UPDATE", "OnPlayerPower")
+    if PLAYER_CLASS == "DRUID" then
+        addon.Utils.RegisterEventIfValid(self, "UPDATE_SHAPESHIFT_FORM", "OnTargetDisplayChanged")
+    end
+    if playerUsesComboPoints and addon.Utils.IsFlavor("forever") then
+        addon.Utils.RegisterEventIfValid(self, "COMBO_TARGET_CHANGED", "OnPlayerPower")
+    end
     if playerIsDK then
         self:RegisterEvent("RUNE_POWER_UPDATE", "OnPlayerPower")
     end
@@ -629,6 +652,20 @@ end
 
 function nameplates:OnInteractionChanged()
     refreshInteractionState()
+end
+
+function nameplates:OnTargetDisplayChanged()
+    if targetRefreshTimer then return end
+    -- Target and form changes can fire before the plate and power data settle.
+    targetRefreshTimer = C_Timer.NewTimer(0, function()
+        targetRefreshTimer = nil
+        refreshInteractionState(true)
+        local f, unitToken = getTargetPlate()
+        if f and f.auras and not f.nativeHealth and UnitCanAttack("player", unitToken) then
+            nameplates.refreshAuras(f, unitToken, true)
+            nameplates.refreshCC(f, unitToken, true)
+        end
+    end)
 end
 
 function nameplates:OnCombatChanged(event)
@@ -691,6 +728,7 @@ function nameplates:OnRestrictionsChanged()
 end
 
 function nameplates:OnUnitAura(_, unitToken)
+    if isSecret(unitToken) then return end
     local f = active[unitToken]
     if not f then return end
     -- Combat/threat can arrive alongside an aura event, but layout never
@@ -739,15 +777,11 @@ function nameplates:OnCastStop(_, unitToken)
     end
 end
 
-function nameplates:OnPlayerPower()
-    local np = C_NamePlate.GetNamePlateForUnit("target")
-    if not np or np:IsForbidden() then return end
-    ---@diagnostic disable-next-line: undefined-field
-    local uf = np.UnitFrame
-    if not uf or uf:IsForbidden() then return end
-    local unitToken = uf.unit
-    if type(unitToken) ~= "string" or isSecret(unitToken) then return end
-    local f = active[unitToken]
+function nameplates:OnPlayerPower(event, unit)
+    if event == "UNIT_POWER_FREQUENT" or event == "UNIT_DISPLAYPOWER" or event == "UNIT_MAXPOWER" then
+        if isSecret(unit) or unit ~= "player" then return end
+    end
+    local f, unitToken = getTargetPlate()
     if f and f.bar:IsShown() then nameplates.updatePower(f, unitToken) end
 end
 
@@ -790,6 +824,10 @@ function nameplates:OnDisable()
         self:UnregisterEvent(event)
     end
     wipe(pendingAdds)
+    if targetRefreshTimer then
+        targetRefreshTimer:Cancel()
+        targetRefreshTimer = nil
+    end
     self:UnregisterEvent("PLAYER_REGEN_DISABLED")
     self:UnregisterEvent("PLAYER_REGEN_ENABLED")
     self:UnregisterEvent("UNIT_SPELLCAST_START")
@@ -810,7 +848,10 @@ function nameplates:OnDisable()
     self:UnregisterEvent("UNIT_THREAT_LIST_UPDATE")
     self:UnregisterEvent("UNIT_POWER_FREQUENT")
     self:UnregisterEvent("UNIT_DISPLAYPOWER")
+    self:UnregisterEvent("UNIT_MAXPOWER")
     self:UnregisterEvent("PLAYER_TALENT_UPDATE")
+    self:UnregisterEvent("UPDATE_SHAPESHIFT_FORM")
+    self:UnregisterEvent("COMBO_TARGET_CHANGED")
     if playerIsDK then self:UnregisterEvent("RUNE_POWER_UPDATE") end
 
     for _, f in pairs(active) do

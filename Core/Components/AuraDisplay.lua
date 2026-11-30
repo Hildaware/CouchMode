@@ -145,7 +145,7 @@ function AuraDisplay.RefreshStyle(row)
     row.styleDirty = nil
 end
 
-function AuraDisplay.SetUnit(row, unit)
+function AuraDisplay.SetUnit(row, unit, rebuild)
     if not unit then
         row.container:SetEnabled(false)
         row:Hide()
@@ -155,6 +155,8 @@ function AuraDisplay.SetUnit(row, unit)
     if row.unit ~= unit then
         row.container:SetUnit(unit)
         row.unit = unit
+    elseif rebuild and row.container.UpdateAllAuras then
+        row.container:UpdateAllAuras()
     end
     row.container:SetEnabled(true)
     if row.styleDirty then AuraDisplay.RefreshStyle(row) end

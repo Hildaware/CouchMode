@@ -55,6 +55,9 @@ local SECONDARY_POWER = {
     EVOKER  = Enum.PowerType.Essence,
 }
 local playerPowerType = SECONDARY_POWER[PLAYER_CLASS]
+-- Forever's combo points belong to the target, as in Blizzard's Camelot bar.
+local targetBoundComboPoints = playerPowerType == Enum.PowerType.ComboPoints
+    and addon.Utils.IsFlavor("forever") and GetComboPoints
 
 local function playerClassColor()
     local c = RAID_CLASS_COLORS[PLAYER_CLASS]
@@ -84,7 +87,12 @@ function nameplates.updatePower(f, unitToken)
             f.power:Hide()
             return
         end
-        current  = UnitPower("player", playerPowerType)
+        if targetBoundComboPoints then
+            local ok, points = pcall(targetBoundComboPoints, "player", "target")
+            if ok then current = points end
+        else
+            current = UnitPower("player", playerPowerType)
+        end
         maxPower = UnitPowerMax("player", playerPowerType)
     else
         f.power:Hide()

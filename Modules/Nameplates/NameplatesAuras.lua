@@ -154,9 +154,9 @@ local CC_FILTER = AuraUtil.CreateFilterString(
     AuraUtil.AuraFilters.IncludeNameplateOnly
 )
 
-function nameplates.refreshAuras(f, unitToken)
+function nameplates.refreshAuras(f, unitToken, rebuild)
     if f.auras.container then
-        addon.AuraDisplay.SetUnit(f.auras, unitToken)
+        addon.AuraDisplay.SetUnit(f.auras, unitToken, rebuild)
         return
     end
     -- RequiresUnitAuraAccess errors before returning any data when restricted.
@@ -208,9 +208,9 @@ function nameplates.hideAuras(f)
     f.auras:Hide()
 end
 
-function nameplates.refreshCC(f, unitToken)
+function nameplates.refreshCC(f, unitToken, rebuild)
     if f.cc.container then
-        addon.AuraDisplay.SetUnit(f.cc, unitToken)
+        addon.AuraDisplay.SetUnit(f.cc, unitToken, rebuild)
         return
     end
     if auraAccessRestricted() then
