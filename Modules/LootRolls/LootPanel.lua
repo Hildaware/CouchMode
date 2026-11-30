@@ -32,10 +32,11 @@ local function itemTooltip(owner, item, anchor)
     GameTooltip:SetOwner(owner, anchor)
     if item.link then
         GameTooltip:SetHyperlink(item.link)
-    elseif item.id then
+    elseif item.id and not item.previewChoices then
         GameTooltip:SetLootRollItem(item.id)
     else
         GameTooltip:SetText(item.name or 'Loot')
+        if item.preview then GameTooltip:AddLine('Preview item', 0.64, 0.71, 0.79) end
     end
     GameTooltip:Show()
 end
@@ -154,7 +155,7 @@ function loot:BuildPanel()
 
     local header = text(frame, 'GameFontNormalLarge')
     header:SetPoint('TOPLEFT', INSET, -14)
-    header:SetText(self.title)
+    frame.title = header
     local close = CreateFrame('Button', nil, frame, 'UIPanelCloseButton')
     close:SetPoint('TOPRIGHT', -4, -3)
     close:SetScript('OnClick', function() self:ClosePanel() end)
@@ -233,6 +234,7 @@ function loot:BuildPanel()
         frame.list:RemoveDataProvider()
         frame.players:RemoveDataProvider()
         frame.legend:Hide()
+        self:EndPreview()
     end)
     local scale = math.min(1, UIParent:GetWidth() * 0.94 / WIDTH, UIParent:GetHeight() * 0.85 / (HEIGHT + 52))
     frame:SetScale(scale)
@@ -279,17 +281,20 @@ function loot:BuildPanelInput()
 end
 
 function loot:OpenPanel()
-    if not self:CanOpenPanel() then return false end
+    if not self.preview and not self:CanOpenPanel() then return false end
     if self.panel:IsShown() then return true end
     local chat = addon.Chat
     if chat:IsComposerRingOpen() then chat:CloseComposerRing(true)
     elseif chat:IsComposerOpen() then chat:CloseComposer() end
     local frame = self.panel
     frame.selected, frame.choice = nil, nil
+    frame.title:SetText(self.preview and (self.title .. ' · Preview') or self.title)
     wipe(frame.held)
     self:SetPanelStatus('')
-    self:SweepRolls()
-    self:CaptureHistory()
+    if not self.preview then
+        self:SweepRolls()
+        self:CaptureHistory()
+    end
     frame:Show()
     self:RefreshPanel()
     frame.legend:Refresh()
@@ -302,8 +307,7 @@ function loot:ClosePanel()
 end
 
 function loot:TogglePanel()
-    if not self:CanOpenPanel() then return false end
-    if self.panel:IsShown() then self:ClosePanel(); return true end
+    if self.panel and self.panel:IsShown() then self:ClosePanel(); return true end
     return self:OpenPanel()
 end
 
@@ -314,8 +318,9 @@ end
 function loot:RefreshPanel()
     local frame = self.panel
     if not frame or not frame:IsShown() then return end
-    local pending, waiting = self:GetActiveRows()
-    local history = self.historyRows or {}
+    local preview = self.preview
+    local pending, waiting = self:GetActiveRows(preview and preview.rolls)
+    local history = preview and preview.history or self.historyRows or {}
     local rows, provider = {}, CreateDataProvider()
     local selectedKey = frame.selected and frame.selected.key
     local selectedWasVisible = frame.selected and frame.list:FindFrame(frame.selected)

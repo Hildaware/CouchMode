@@ -70,6 +70,11 @@ function loot:GetOptions()
                 name = 'With ConsolePort, turn off Enable Group Loot in Cursor settings and Loot in the Quick Menu '
                     .. 'if that option is available.',
             },
+            preview = {
+                type = 'execute', name = 'Preview window and badge', order = 3, width = 'full',
+                desc = 'Try the panel and badge with sample loot. Also available as /cm loot preview.',
+                func = function() self:ShowPreview() end,
+            },
         },
     }
 end
@@ -96,10 +101,11 @@ function loot:OnEnable()
 end
 
 function loot:GetRemaining(roll)
-    return math.max(0, roll.expires - GetTime())
+    return roll.previewSeconds or math.max(0, roll.expires - GetTime())
 end
 
 function loot:GetRollItem(roll)
+    if roll.previewChoices then return roll.previewChoices end
     local icon, name, count, quality, _, canNeed, canGreed, canDisenchant, _, _, _, _, canTransmog =
         GetLootRollItemInfo(roll.id)
     roll.icon = readable(icon) or roll.icon
@@ -143,15 +149,16 @@ function loot:RecoverActiveRolls()
     self:QueueRefresh()
 end
 
-function loot:GetActiveRows()
+function loot:GetActiveRows(rolls)
     local pending, waiting = {}, {}
-    for _, roll in pairs(self.rolls) do
+    for _, roll in pairs(rolls or self.rolls) do
         local rows = roll.vote ~= nil and not roll.confirming and waiting or pending
         rows[#rows + 1] = roll
     end
     local function sooner(a, b)
-        if a.expires == b.expires then return a.id < b.id end
-        return a.expires < b.expires
+        local aTime, bTime = a.previewSeconds or a.expires, b.previewSeconds or b.expires
+        if aTime == bTime then return a.id < b.id end
+        return aTime < bTime
     end
     table.sort(pending, sooner)
     table.sort(waiting, sooner)
@@ -197,6 +204,7 @@ function loot:HandleConfirmation(rollID, rollType)
 end
 
 function loot:SubmitRoll(roll, choice)
+    if roll.previewChoices then return self:SubmitPreviewRoll(roll, choice) end
     if self.rolls[roll.id] ~= roll or roll.vote ~= nil then return false end
     local liveTime = remaining(roll.id)
     if self:GetRemaining(roll) <= 0 or (liveTime and liveTime <= 0) then

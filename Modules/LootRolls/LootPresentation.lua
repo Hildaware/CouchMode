@@ -67,7 +67,7 @@ function loot:BuildBadge()
     frame.text = text
     frame:SetScript('OnEnter', function()
         GameTooltip:SetOwner(frame, 'ANCHOR_TOPLEFT')
-        GameTooltip:SetText(self.title)
+        GameTooltip:SetText(frame.preview and (self.title .. ' · Preview') or self.title)
         GameTooltip:AddLine(frame.tooltip, 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -85,6 +85,9 @@ function loot:RefreshBadge()
     local frame = self.badge
     if not frame then return end
     local pending, waiting = self:GetActiveRows()
+    local livePending = #pending
+    frame.preview = self.preview ~= nil and livePending == 0 and #waiting == 0
+    if frame.preview then pending, waiting = self:GetActiveRows(self.preview.rolls) end
     local urgent = pending[1] and self:GetRemaining(pending[1]) <= 15
     local hasPending = #pending > 0
     local count = hasPending and #pending or #waiting
@@ -106,8 +109,8 @@ function loot:RefreshBadge()
     else
         frame.tooltip = ('%d waiting for results'):format(count)
     end
-    if self.pendingCount ~= #pending then
-        self.pendingCount = #pending
+    if self.pendingCount ~= livePending then
+        self.pendingCount = livePending
         local ring = addon.Chat and addon.Chat.composerRing
         if ring and ring:IsShown() and ring.page == 'main' then addon.Chat:RefreshComposerRingSlices() end
     end

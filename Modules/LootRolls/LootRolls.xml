@@ -5,4 +5,5 @@
     <Include file='LootHistory.lua'/>
     <Include file='LootPanel.lua'/>
     <Include file='LootPresentation.lua'/>
+    <Include file='LootPreview.lua'/>
 </UI>

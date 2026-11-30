@@ -133,7 +133,8 @@ function options:OnInitialize()
     LibStub('AceConsole-3.0'):RegisterChatCommand('cm', function(args)
         local cmd, rest = tostring(args or ''):match('^%s*(%S*)%s*(.-)%s*$')
         if cmd == 'loot' then
-            if addon.LootRolls:IsEnabled() then addon.LootRolls:TogglePanel()
+            if rest:match('^%s*preview%s*$') then addon.LootRolls:ShowPreview()
+            elseif addon.LootRolls:IsEnabled() then addon.LootRolls:TogglePanel()
             else self:OpenModule('LootRolls') end
             return
         end

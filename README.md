@@ -101,6 +101,8 @@ Enable **Loot Rolls** in CouchMode settings and accept the UI reload to replace 
 
 Open **Loot** from the upper-right slice of the Chat Composer ring, click the indicator, or type `/cm loot`. Use the D-pad to browse items, A to open and select a roll choice, X to inspect the item, and B to go back or close the panel. The recent results show who won and the player rolls the client makes available. Each roll uses the game’s original deadline.
 
+Try **Preview window and badge** in Loot Rolls settings or type `/cm loot preview`. Vote on the two sample items to see the badge change to its waiting state. The preview works with Loot Rolls disabled.
+
 With ConsolePort, turn off **Enable Group Loot** in Cursor settings and **Loot** in the Quick Menu if that option is available.
 
 ## 🗯️ Chat Bubbles
