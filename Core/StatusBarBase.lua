@@ -30,6 +30,7 @@ local SMOOTH_RATE = 2 -- exponential lerp factor (higher = snappier)
 ---@field description?      string
 ---@field extraDisplayArgs? table
 ---@field extraColorArgs?   table
+---@field resourceColorMode? boolean
 
 addon.StatusBarBase = {}
 local StatusBarBase = addon.StatusBarBase
@@ -121,6 +122,24 @@ function StatusBarBase.Refresh(gui, c)
     gui.frame:SetMovable(false)
     gui.frame:EnableMouse(true)
     gui.label:SetShown(c.showText)
+end
+
+local function getResourceColorMode(c)
+    -- Profiles saved before the color mode selector used a Class Color toggle.
+    return c.colorMode or (c.useClassColor and 'class' or 'custom')
+end
+
+function StatusBarBase.ApplyResourceColor(bar, c, powerType, powerToken)
+    local mode = getResourceColorMode(c)
+    local color
+    if mode == 'type' and PowerBarColor then
+        color = PowerBarColor[powerToken] or PowerBarColor[powerType]
+    elseif mode == 'class' and RAID_CLASS_COLORS then
+        local _, classToken = UnitClass('player')
+        color = RAID_CLASS_COLORS[classToken]
+    end
+    color = color or c.barColor
+    bar:SetStatusBarColor(color.r, color.g, color.b, 1)
 end
 
 --- Builds a step visibility curve: returns 1 (visible) at/below the threshold
@@ -371,6 +390,24 @@ function StatusBarBase.GetBaseOptionArgs(dbKey, module, opts)
             },
         },
     }
+
+    if opts and opts.resourceColorMode then
+        local colors = args.colors.args
+        colors.colorMode = {
+            name = 'Color Mode',
+            desc = "Choose a custom color, your class color, or Blizzard's color for the resource shown.",
+            type = 'select',
+            order = 1,
+            values = { custom = 'Custom', class = 'Class', type = 'Type' },
+            sorting = { 'custom', 'class', 'type' },
+            get = function() return getResourceColorMode(db()) end,
+            set = function(_, value)
+                db().colorMode = value
+                module:UpdateValue()
+            end,
+        }
+        colors.barColor.disabled = function() return getResourceColorMode(db()) ~= 'custom' end
+    end
 
     for k, v in pairs(extraDisplay) do args.display.args[k] = v end
     for k, v in pairs(extraColors) do args.colors.args[k] = v end

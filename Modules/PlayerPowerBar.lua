@@ -38,11 +38,6 @@ local function cfg()
     return addon.db.profile.playerPowerBar
 end
 
---- Returns true when the player's current primary power is supported by this bar.
-local function playerUsesTrackedPower()
-    return TRACKED_POWER_TYPES[UnitPowerType('player')] == true
-end
-
 --#region ── Refresh ───────────────────────────────────────────────────────────
 
 function powerBar:Refresh()
@@ -55,8 +50,11 @@ end
 --#region ── Value update ──────────────────────────────────────────────────────
 
 function powerBar:UpdateValue()
+    if not gui.frame then return end
+
+    local powerType, powerToken = UnitPowerType('player')
     -- Hide entirely when the player's primary power is not supported by this bar.
-    if not self.preview and not playerUsesTrackedPower() then
+    if not self.preview and not TRACKED_POWER_TYPES[powerType] then
         gui.frame:SetAlpha(0)
         -- Reset smooth state so the bar snaps when the resource becomes active again.
         self.targetValue = nil
@@ -64,7 +62,6 @@ function powerBar:UpdateValue()
         return
     end
 
-    local powerType = UnitPowerType('player')
     local current = UnitPower('player', powerType)
     local maxVal = UnitPowerMax('player', powerType)
     local pct
@@ -82,18 +79,7 @@ function powerBar:UpdateValue()
     end
     self.targetValue = current
 
-    -- Color
-    local r, g, b
-    if c.useClassColor then
-        local _, classToken = UnitClass('player')
-        ---@diagnostic disable-next-line: undefined-global
-        local cc = RAID_CLASS_COLORS[classToken]
-        r, g, b = cc.r, cc.g, cc.b
-    else
-        local col = c.barColor
-        r, g, b = col.r, col.g, col.b
-    end
-    gui.bar:SetStatusBarColor(r, g, b, 1.0)
+    addon.StatusBarBase.ApplyResourceColor(gui.bar, c, powerType, powerToken)
 
     -- Text
     if c.showText then
@@ -256,6 +242,7 @@ function powerBar:GetOptions()
     local args = addon.StatusBarBase.GetBaseOptionArgs('playerPowerBar', self, {
         description =
         'A horizontal bar that tracks Energy, Rage, Runic Power, Fury, Pain, Maelstrom, Astral Power, and Insanity when active as your primary resource. Mana is handled by the separate Mana bar.',
+        resourceColorMode = true,
         extraDisplayArgs = {
             showText = {
                 name = 'Show Power Text',
@@ -266,36 +253,6 @@ function powerBar:GetOptions()
                 set = function(_, value)
                     addon.db.profile.playerPowerBar.showText = value
                     powerBar:Refresh()
-                    powerBar:UpdateValue()
-                end,
-            },
-        },
-        extraColorArgs = {
-            useClassColor = {
-                name = 'Class Color',
-                desc = 'Color the bar with your class color.',
-                type = 'toggle',
-                order = 1,
-                get = function() return addon.db.profile.playerPowerBar.useClassColor end,
-                set = function(_, value)
-                    addon.db.profile.playerPowerBar.useClassColor = value
-                    powerBar:UpdateValue()
-                end,
-            },
-            barColor = {
-                name = 'Bar Color',
-                desc = 'Fill color for the power bar.',
-                type = 'color',
-                order = 10,
-                hasAlpha = false,
-                disabled = function() return addon.db.profile.playerPowerBar.useClassColor end,
-                get = function()
-                    local c = addon.db.profile.playerPowerBar.barColor
-                    return c.r, c.g, c.b
-                end,
-                set = function(_, r, g, b)
-                    local c = addon.db.profile.playerPowerBar.barColor
-                    c.r, c.g, c.b = r, g, b
                     powerBar:UpdateValue()
                 end,
             },

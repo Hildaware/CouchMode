@@ -44,6 +44,8 @@ end
 --#region ── Value update ──────────────────────────────────────────────────────
 
 function manaBar:UpdateValue()
+    if not gui.frame then return end
+
     -- Hide entirely when the player's primary power is not mana (e.g. Druid in bear/cat).
     if not self.preview and not playerUsesMana() then
         gui.frame:SetAlpha(0)
@@ -55,7 +57,7 @@ function manaBar:UpdateValue()
 
     local current = UnitPower('player', Enum.PowerType.Mana)
     local maxVal = UnitPowerMax('player', Enum.PowerType.Mana)
-    local pct = (maxVal > 0 and not isSecretValue(current) and not isSecretValue(maxVal))
+    local pct = (not isSecretValue(current) and not isSecretValue(maxVal) and maxVal > 0)
         and (current / maxVal) or 1.0
     local c = cfg()
 
@@ -68,18 +70,7 @@ function manaBar:UpdateValue()
     end
     self.targetValue = current
 
-    -- Color
-    local r, g, b
-    if c.useClassColor then
-        local _, classToken = UnitClass('player')
-        ---@diagnostic disable-next-line: undefined-global
-        local cc = RAID_CLASS_COLORS[classToken]
-        r, g, b = cc.r, cc.g, cc.b
-    else
-        local col = c.barColor
-        r, g, b = col.r, col.g, col.b
-    end
-    gui.bar:SetStatusBarColor(r, g, b, 1.0)
+    addon.StatusBarBase.ApplyResourceColor(gui.bar, c, Enum.PowerType.Mana, 'MANA')
 
     -- Text
     if c.showText then
@@ -225,6 +216,7 @@ function manaBar:GetOptions()
     local args = addon.StatusBarBase.GetBaseOptionArgs('playerManaBar', self, {
         description =
         'A simple horizontal bar that shows your current mana. Hidden automatically for specs that do not use mana.',
+        resourceColorMode = true,
         extraDisplayArgs = {
             showText = {
                 name = 'Show Mana Text',
@@ -235,37 +227,6 @@ function manaBar:GetOptions()
                 set = function(_, value)
                     addon.db.profile.playerManaBar.showText = value
                     manaBar:Refresh()
-                    manaBar:UpdateValue()
-                end,
-            },
-        },
-        extraColorArgs = {
-            useClassColor = {
-                name = 'Class Color',
-                desc = 'Color the bar with your class color.',
-                type = 'toggle',
-                order = 1,
-                get = function() return addon.db.profile.playerManaBar.useClassColor end,
-                set = function(_, value)
-                    addon.db.profile.playerManaBar.useClassColor = value
-                    manaBar:UpdateValue()
-                end,
-            },
-            -- barColor (order 10) is provided by the base; disable it when class color is active.
-            barColor = {
-                name = 'Bar Color',
-                desc = 'Fill color for the mana bar.',
-                type = 'color',
-                order = 10,
-                hasAlpha = false,
-                disabled = function() return addon.db.profile.playerManaBar.useClassColor end,
-                get = function()
-                    local c = addon.db.profile.playerManaBar.barColor
-                    return c.r, c.g, c.b
-                end,
-                set = function(_, r, g, b)
-                    local c = addon.db.profile.playerManaBar.barColor
-                    c.r, c.g, c.b = r, g, b
                     manaBar:UpdateValue()
                 end,
             },
