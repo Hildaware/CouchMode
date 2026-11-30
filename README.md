@@ -99,6 +99,8 @@ Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim w
 
 Enable **Loot Rolls** in CouchMode settings and accept the UI reload to replace the group-roll popups with a small indicator. A bright count means items need your vote. A dim count means you’re waiting for results.
 
+In Edit Mode, move **CouchMode Loot Rolls** and **CouchMode Loot Badge** independently. The badge icon pulses while a roll needs your vote.
+
 Open **Loot** from the upper-right slice of the Chat Composer ring, click the indicator, or type `/cm loot`. Use D-pad up and down to browse items and left and right to highlight an eligible roll icon. Press A to vote or B to close. With a mouse, click a row to inspect it or click a roll icon to vote. The tooltip follows the selected item and includes individual rolls for completed results. Each roll uses the game’s original deadline.
 
 Try **Preview window and badge** in Loot Rolls settings or type `/cm loot preview`. Hold D-pad up or down to scroll through the sample results. Vote on the two sample items to see the badge change to its waiting state. The preview works with Loot Rolls disabled.

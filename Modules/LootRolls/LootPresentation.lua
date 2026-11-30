@@ -45,34 +45,45 @@ end
 
 function loot:BuildBadge()
     if self.badge then return end
-    local frame = CreateFrame('Button', 'CouchModeLootRollBadge', UIParent, 'BackdropTemplate')
-    frame:SetSize(82, 36)
-    frame:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -32, 230)
+    local frame = CreateFrame('Button', 'CouchModeLootRollBadge', UIParent)
+    frame:SetSize(64, 36)
+    self:ApplyDefaultPosition('badge', frame)
     frame:SetFrameStrata('LOW')
+    frame:SetClampedToScreen(true)
     frame:SetAttribute('nodeignore', true)
     if SmartNavigation_MarkFrameIgnored then SmartNavigation_MarkFrameIgnored(frame) end
-    frame:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-    frame:SetBackdropColor(0.045, 0.055, 0.075, 0.92)
-    frame:SetHighlightTexture('Interface\\Buttons\\ButtonHilight-Square', 'ADD')
     frame:RegisterForClicks('LeftButtonUp')
     frame:SetScript('OnClick', function() self:TogglePanel() end)
 
     local icon = frame:CreateTexture(nil, 'ARTWORK')
     icon:SetSize(28, 28)
-    icon:SetPoint('LEFT', 7, 0)
+    icon:SetPoint('LEFT', 4, 0)
     icon:SetTexture(self.badgeIcon)
     frame.icon = icon
+    local pulse = icon:CreateAnimationGroup()
+    pulse:SetLooping('BOUNCE')
+    local scale = pulse:CreateAnimation('Scale')
+    scale:SetScaleFrom(1, 1)
+    scale:SetScaleTo(1.18, 1.18)
+    scale:SetOrigin('CENTER', 0, 0)
+    scale:SetDuration(0.55)
+    scale:SetSmoothing('IN_OUT')
+    frame.pulse = pulse
     local text = frame:CreateFontString(nil, 'OVERLAY', 'GameFontNormalLarge')
-    text:SetPoint('CENTER', 15, 0)
+    text:SetPoint('LEFT', icon, 'RIGHT', 5, 0)
     frame.text = text
     frame:SetScript('OnEnter', function()
+        if self.layoutEditing then return end
         GameTooltip:SetOwner(frame, 'ANCHOR_TOPLEFT')
         GameTooltip:SetText(frame.preview and (self.title .. ' · Preview') or self.title)
         GameTooltip:AddLine(frame.tooltip, 1, 1, 1)
         GameTooltip:Show()
     end)
     frame:SetScript('OnLeave', function() if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end end)
-    frame:SetScript('OnHide', function() if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end end)
+    frame:SetScript('OnHide', function()
+        pulse:Stop()
+        if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
+    end)
     frame:Hide()
     self.badge = frame
 end
@@ -91,17 +102,19 @@ function loot:RefreshBadge()
     local urgent = pending[1] and self:GetRemaining(pending[1]) <= 15
     local hasPending = #pending > 0
     local count = hasPending and #pending or #waiting
-    frame:SetShown(count > 0)
-    frame.icon:SetDesaturated(not hasPending)
-    frame.text:SetText(count)
+    frame:SetShown(count > 0 or self.layoutEditing == true)
+    frame.icon:SetDesaturated(not hasPending and not self.layoutEditing)
+    frame.text:SetText(count == 0 and self.layoutEditing and 1 or count)
+    if hasPending then
+        if not frame.pulse:IsPlaying() then frame.pulse:Play() end
+    elseif frame.pulse:IsPlaying() then
+        frame.pulse:Stop()
+    end
     if urgent then
-        frame:SetBackdropBorderColor(1, 0.44, 0.21, 1)
         frame.text:SetTextColor(1, 0.58, 0.34)
-    elseif hasPending then
-        frame:SetBackdropBorderColor(0.75, 0.57, 0.27, 1)
+    elseif hasPending or self.layoutEditing then
         frame.text:SetTextColor(1, 0.82, 0.44)
     else
-        frame:SetBackdropBorderColor(0.34, 0.39, 0.47, 1)
         frame.text:SetTextColor(0.64, 0.71, 0.79)
     end
     if hasPending then

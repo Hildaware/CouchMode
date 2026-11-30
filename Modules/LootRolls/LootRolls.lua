@@ -48,7 +48,7 @@ local function remaining(rollID)
 end
 
 function loot:GetDefaults()
-    return { lootRolls = { enabled = false } }
+    return { lootRolls = { enabled = false, positions = {} } }
 end
 
 function loot:IsSupported()
@@ -88,6 +88,7 @@ function loot:OnEnable()
     if not db().enabled or not self:IsSupported() then self:Disable(); return end
     self:BuildBadge()
     if not InCombatLockdown() then self:BuildPanel() end
+    self:InitializeEditMode()
     self:SuppressBlizzardLoot()
     for _, event in ipairs(events) do
         utils.RegisterEventIfValid(self, event, 'HandleEvent')
@@ -317,6 +318,7 @@ function loot:HandleEvent(event, ...)
         return
     elseif event == 'PLAYER_REGEN_ENABLED' then
         self:BuildPanel()
+        self:InitializeEditMode()
         self:SuppressBlizzardLoot()
         return
     else

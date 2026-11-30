@@ -2,6 +2,7 @@ local _, addon = ...
 local loot = addon.LootRolls
 local ROLLS_PER_PAGE = 12
 local ROLL_ICON_SIZE = 14
+local TOOLTIP_GAP = 12
 local rollIcons = {}
 for _, choice in ipairs(loot.choices) do
     local atlas = loot:GetChoiceAtlas(choice)
@@ -22,8 +23,21 @@ local function appendRolls(tooltip, item, page)
     for index = first, last do
         local player = players[index]
         local color = player.won and NORMAL_FONT_COLOR or HIGHLIGHT_FONT_COLOR
-        tooltip:AddDoubleLine(player.name, loot:DescribePlayerRoll(player, rollIcons[player.choice]),
+        tooltip:AddDoubleLine(loot:FormatPlayerName(player), loot:DescribePlayerRoll(player, rollIcons[player.choice]),
             color.r, color.g, color.b, color.r, color.g, color.b)
+    end
+end
+
+local function anchorTooltip(tooltip, panel)
+    local panelScale = panel:GetScale()
+    local left, right = panel:GetLeft(), panel:GetRight()
+    local rightRoom = right and UIParent:GetWidth() - right * panelScale
+    local needed = (tooltip:GetWidth() + TOOLTIP_GAP) * tooltip:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    tooltip:ClearAllPoints()
+    if rightRoom and left and rightRoom < needed and left * panelScale > rightRoom then
+        tooltip:SetPoint('TOPRIGHT', panel, 'TOPLEFT', -TOOLTIP_GAP, 0)
+    else
+        tooltip:SetPoint('TOPLEFT', panel, 'TOPRIGHT', TOOLTIP_GAP, 0)
     end
 end
 
@@ -38,6 +52,7 @@ function loot:BuildItemTooltip(panel)
             if panel:IsShown() and tip:IsShown() and tip:GetPrimaryTooltipInfo() and panel.selected then
                 appendRolls(tip, panel.selected, panel.rollPage)
                 tip:Show()
+                anchorTooltip(tip, panel)
             end
         end)
     end
@@ -82,9 +97,8 @@ function loot:RefreshItemTooltip()
         if item.preview then tooltip:AddLine('Preview item', 0.64, 0.71, 0.79) end
     end
     appendRolls(tooltip, item, panel.rollPage)
-    tooltip:ClearAllPoints()
-    tooltip:SetPoint('TOPLEFT', panel, 'TOPRIGHT', 12, 0)
     tooltip:SetMinimumWidth(220)
     tooltip:EnableMouseWheel(pages > 1)
     tooltip:Show()
+    anchorTooltip(tooltip, panel)
 end

@@ -29,11 +29,17 @@ local function readPlayer(info)
     local choice, note = rollChoice(readable(info.state))
     return {
         name = readable(info.playerName) or UNKNOWN or 'Unknown',
+        classFile = readable(info.playerClass),
         choice = choice,
         choiceNote = note,
         roll = readable(info.roll),
         won = readable(info.isWinner) == true,
     }
+end
+
+function loot:FormatPlayerName(player)
+    local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[player.classFile]
+    return color and color:WrapTextInColorCode(player.name) or player.name
 end
 
 function loot:DescribePlayerRoll(player, icon)

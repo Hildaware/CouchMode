@@ -1,5 +1,6 @@
 local addonName, addon = ...
 local loot = addon.LootRolls
+local sampleClasses = { Arden = 'WARRIOR', Mira = 'MAGE', Rowan = 'DRUID', Tess = 'PALADIN' }
 
 local extraResults = {
     { itemID = 7230, name = "Smite's Mighty Hammer", winner = 'Mira', roll = 92 },
@@ -24,37 +25,41 @@ local function sampleRoll(itemID, name, seconds, choices)
     return row
 end
 
+local function samplePlayer(name, choice, roll, won)
+    return { name = name, classFile = sampleClasses[name], choice = choice, roll = roll, won = won }
+end
+
 local function makePreview()
     local shield = sampleRoll(1168, 'Skullflame Shield', 14, { [0] = true, [1] = true, [2] = true })
     local ring = sampleRoll(1156, 'Lavishly Jeweled Ring', 48, { [0] = true, [2] = true, [3] = true })
     local cloak = sampleRoll(5193, 'Cape of the Brotherhood', 30, { [0] = true, [2] = true })
     cloak.vote = 2
 
-    local winner = { name = 'Arden', choice = 1, roll = 87, won = true }
+    local winner = samplePlayer('Arden', 1, 87, true)
     local blade = sampleItem(5191, 'Cruel Barb')
     blade.encounter = 'The Deadmines'
     blade.won = winner
     blade.players = {
         winner,
-        { name = 'Mira', choice = 1, roll = 59 },
-        { name = 'Rowan', choice = 2, roll = 96 },
-        { name = 'Tess', choice = 0 },
+        samplePlayer('Mira', 1, 59),
+        samplePlayer('Rowan', 2, 96),
+        samplePlayer('Tess', 0),
     }
     local gloves = sampleItem(5195, 'Gold-flecked Gloves')
     gloves.encounter = 'The Deadmines'
     gloves.allPassed = true
     gloves.players = {
-        { name = 'Arden', choice = 0 },
-        { name = 'Mira', choice = 0 },
-        { name = 'Rowan', choice = 0 },
-        { name = 'Tess', choice = 0 },
+        samplePlayer('Arden', 0),
+        samplePlayer('Mira', 0),
+        samplePlayer('Rowan', 0),
+        samplePlayer('Tess', 0),
     }
     local history = { blade, gloves }
     for _, result in ipairs(extraResults) do
         local row = sampleItem(result.itemID, result.name)
         row.encounter = 'The Deadmines'
         if result.winner then
-            row.won = { name = result.winner, choice = 2, roll = result.roll, won = true }
+            row.won = samplePlayer(result.winner, 2, result.roll, true)
             row.players = { row.won }
         else
             row.allPassed = true
@@ -83,13 +88,15 @@ local function loadSampleItem(preview, row)
 end
 
 function loot:ShowPreview()
-    if self:HasRollConfirmation() then return end
+    if self.layoutEditing or self:HasRollConfirmation() then return end
     self:BuildPanel()
     if not self.panel then
         print('CouchMode: Loot Rolls preview will be available after combat.')
         return
     end
     self:BuildBadge()
+    self:InitializeEditMode()
+    if self.layoutEditing then return end
     self:ClosePanel()
     LibStub('AceConfigDialog-3.0'):Close(addonName)
     local preview = makePreview()

@@ -1,7 +1,7 @@
 local _, addon = ...
 local loot = addon.LootRolls
 local Metal = addon.Components.Metal
-local WIDTH, HEIGHT, TOOLTIP_SPACE = 390, 390, 300
+local WIDTH, HEIGHT = 390, 390
 local INSET, ICON_SIZE, ROW_HEIGHT = 14, 32, 43
 local VOTE_SIZE, VOTE_GAP = 26, 3
 local FALLBACK_ICON = 134400
@@ -32,7 +32,7 @@ local function rowStatus(item)
     if item.allPassed then return LOOT_HISTORY_ALL_PASSED or 'All passed' end
     if item.won then
         local result = loot:DescribePlayerRoll(item.won)
-        local winner = item.won.name .. ' won'
+        local winner = loot:FormatPlayerName(item.won) .. ' won'
         return result == '' and winner or (winner .. ' · ' .. result)
     end
     if item.confirming then return 'Confirm your roll' end
@@ -175,14 +175,14 @@ local function buildItemList(parent)
 end
 
 function loot:CanOpenPanel()
-    return self:IsEnabled() and self.panel ~= nil and not self:HasRollConfirmation()
+    return self:IsEnabled() and self.panel ~= nil and not self.layoutEditing and not self:HasRollConfirmation()
 end
 
 function loot:BuildPanel()
     if self.panel or InCombatLockdown() then return end
     local frame = CreateFrame('Frame', 'CouchModeLootRolls', UIParent, 'BackdropTemplate')
     frame:SetSize(WIDTH, HEIGHT)
-    frame:SetPoint('CENTER', -TOOLTIP_SPACE / 2, 38)
+    self:ApplyDefaultPosition('panel', frame)
     frame:SetFrameStrata('FULLSCREEN_DIALOG')
     frame:SetClampedToScreen(true)
     frame:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8' })
@@ -220,13 +220,14 @@ function loot:BuildPanel()
         frame.list:RemoveDataProvider()
         self:EndPreview()
     end)
-    local scale = math.min(1, UIParent:GetWidth() * 0.94 / (WIDTH + TOOLTIP_SPACE), UIParent:GetHeight() * 0.85 / HEIGHT)
+    local scale = math.min(1, UIParent:GetWidth() * 0.94 / (WIDTH + self.TOOLTIP_SPACE), UIParent:GetHeight() * 0.85 / HEIGHT)
     frame:SetScale(scale)
 end
 
 function loot:BuildPanelInput()
     local frame = self.panel
     local capture = CreateFrame('Frame', nil, frame)
+    frame.capture = capture
     capture:SetAllPoints()
     capture:SetFrameLevel(frame:GetFrameLevel() + 3)
     capture:EnableGamePadButton(true)
@@ -285,7 +286,7 @@ function loot:BuildPanelInput()
 end
 
 function loot:OpenPanel()
-    if not self.preview and not self:CanOpenPanel() then return false end
+    if self.layoutEditing or (not self.preview and not self:CanOpenPanel()) then return false end
     if self.panel:IsShown() then return true end
     local chat = addon.Chat
     if chat:IsComposerRingOpen() then chat:CloseComposerRing(true)
@@ -306,10 +307,11 @@ function loot:OpenPanel()
 end
 
 function loot:ClosePanel()
-    if self.panel then self.panel:Hide() end
+    if self.panel and not self.layoutEditing then self.panel:Hide() end
 end
 
 function loot:TogglePanel()
+    if self.layoutEditing then return false end
     if self.panel and self.panel:IsShown() then self:ClosePanel(); return true end
     return self:OpenPanel()
 end
@@ -329,7 +331,7 @@ end
 
 function loot:RefreshPanel()
     local frame = self.panel
-    if not frame or not frame:IsShown() then return end
+    if self.layoutEditing or not frame or not frame:IsShown() then return end
     local preview = self.preview
     local pending, waiting = self:GetActiveRows(preview and preview.rolls)
     local history = preview and preview.history or self.historyRows or {}
@@ -338,7 +340,7 @@ function loot:RefreshPanel()
     local selectedWasVisible = frame.selected and frame.list:FindFrame(frame.selected)
     local selected
     local sections = {
-        { label = 'Needs a roll', items = pending },
+        { label = 'Awaiting your roll', items = pending },
         { label = 'Waiting for results', items = waiting },
         { label = 'Recent results', items = history },
     }
@@ -409,7 +411,7 @@ end
 
 function loot:UpdatePanelCountdowns()
     local frame = self.panel
-    if not frame or not frame:IsShown() then return end
+    if self.layoutEditing or not frame or not frame:IsShown() then return end
     frame.list:ForEachFrame(function(row)
         if row.item and row.item.id then row.status:SetText(rowStatus(row.item)) end
     end)
