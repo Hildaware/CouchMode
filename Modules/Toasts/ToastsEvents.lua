@@ -345,7 +345,8 @@ local function takePendingAppearanceIcon(self)
     return pending and pending.icon
 end
 
-local function isKeptInChat(event)
+local function isKeptInChat(event, text)
+    if event == 'CHAT_MSG_SYSTEM' and Sources.IsRandomRoll(text) then return true end
     return addon.Chat and addon.Chat:KeepsSystemMessageInChat(event)
 end
 
@@ -360,7 +361,7 @@ end
 ---@param text any
 ---@param sender any
 function toasts:OnSystemMessage(event, text, sender)
-    if isKeptInChat(event) then return end
+    if isKeptInChat(event, text) then return end
     if db().filterJunk and isJunkSystemMessage(text) then return end
     local entry = normalizeVisibleSystemToast(self, event, text, sender, now())
     if not entry then return end
@@ -389,7 +390,7 @@ end
 ---@param sender any
 ---@return boolean
 function toasts:ShouldSuppressSystemMessageFromChat(event, text, sender)
-    if db().enabled ~= true or isKeptInChat(event) then return false end
+    if db().enabled ~= true or isKeptInChat(event, text) then return false end
     if db().filterJunk and isSystemMessageEvent(event) and isJunkSystemMessage(text) then
         return true
     end
@@ -540,7 +541,7 @@ end
 ---@param sender any
 ---@return boolean?
 function toasts:FilterChatMessage(event, text, sender)
-    if not db().enabled or isKeptInChat(event) then return nil end
+    if not db().enabled or isKeptInChat(event, text) then return nil end
     if db().filterJunk and isSystemMessageEvent(event) and isJunkSystemMessage(text) then
         return true
     end

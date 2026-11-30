@@ -233,11 +233,13 @@ function M.FormatToPattern(format)
 end
 
 local patternCache = {}
+local rollPatterns
 
 --- Clears the compiled-format cache. Tests call this after installing fake
 --- global format strings.
 function M.ResetPatternCache()
     patternCache = {}
+    rollPatterns = nil
 end
 
 --- Compiles (and caches) the patterns for one format set.
@@ -271,6 +273,25 @@ function M.MatchFormat(text, patterns)
         if captures[1] ~= nil then return captures end
     end
     return nil
+end
+
+function M.IsRandomRoll(text)
+    if not M.SafeString(text) then return false end
+    if not rollPatterns then
+        local format = M.SafeString(RANDOM_ROLL_RESULT)
+        if not format then return false end
+        -- Roll matching needs no captures in argument order.
+        format = format:gsub('%%%d+%$([sd])', '%%%1')
+        rollPatterns = { M.FormatToPattern(format) }
+        -- Korean has two grammatical suffixes after the rolled number.
+        local first, last, firstSuffix, secondSuffix = format:find('|1([^;]*);([^;]*);')
+        if first then
+            local prefix, rest = format:sub(1, first - 1), format:sub(last + 1)
+            rollPatterns[2] = M.FormatToPattern(prefix .. firstSuffix .. rest)
+            rollPatterns[3] = M.FormatToPattern(prefix .. secondSuffix .. rest)
+        end
+    end
+    return M.MatchFormat(text, rollPatterns) ~= nil
 end
 
 --- Extracts display text from an inline markup link, falling back to the whole
