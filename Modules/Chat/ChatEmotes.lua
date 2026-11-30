@@ -140,7 +140,7 @@ function chat:BuildComposerEmotes(page)
         button.centerX, button.centerY = x + width / 2, y + height / 2
         button:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8',
             edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-        button.emoteName = spec.label or (emoteCommand(spec[1]) or spec[2]):gsub('^/', '')
+        button.emoteName = spec.label or emoteLabel(spec[1], spec[2])
         button.icon = button:CreateTexture(nil, 'ARTWORK')
         local iconSize = math.min(50, width - 4, height - 4)
         button.icon:SetSize(iconSize, iconSize)
