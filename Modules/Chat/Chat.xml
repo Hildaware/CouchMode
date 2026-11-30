@@ -35,6 +35,7 @@
     <Include file='ChatQuickActions.lua'/>
     <Include file='ChatEmotes.lua'/>
     <Include file='ChatComposerRing.lua'/>
+    <Include file='ChatComposerMarkers.lua'/>
     <Include file='ChatComposerTargetMenu.lua'/>
     <Include file='ChatModeration.lua'/>
     <Include file='ChatQuickRepliesOptions.lua'/>

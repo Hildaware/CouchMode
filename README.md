@@ -93,6 +93,8 @@ Select your channel or whisper recipient, prepare your message, and send when yo
 
 Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim with the stick or D-pad, and release the binding to select Keyboard, Quick Replies, Emotes, or Target Menu. Center the stick before releasing to cancel a stick selection. On the Emotes ring, hold the same binding again to choose an emote, or press X to browse the full picker. Recently used emotes move to the front of the ring.
 
+In **Target Menu**, choose the marker entry outside combat. Use D-pad up and down to pick a marker, then press Select or click the marker to apply it. Back returns to Target Menu.
+
 ![keyboard](https://media.forgecdn.net/attachments/2225/434/chat-composer-annotated-png.png)
 
 ## Loot Rolls

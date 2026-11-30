@@ -32,7 +32,7 @@ end
 
 function chat:IsComposerRingOpen()
     local ring = self.composerRing
-    return ring ~= nil and (ring:IsShown() or ring.targetMenu ~= nil or ring.returnPending ~= nil)
+    return ring ~= nil and (ring:IsShown() or self:IsComposerTargetMenuOpen() or ring.returnPending ~= nil)
 end
 
 function chat:LayoutComposerRing()
@@ -112,7 +112,7 @@ function chat:BuildComposerRing()
         if not ring.skipDrain then chat:DrainComposerInput() end
     end)
     ring:SetScript('OnEvent', function()
-        if ring.targetMenu then chat:CloseComposerTargetMenu()
+        if chat:IsComposerTargetMenuOpen() then chat:CloseComposerTargetMenu()
         elseif ring:IsShown() and ring.page == 'main' then chat:RefreshComposerRingSlices() end
     end)
     self:LayoutComposerRing()
@@ -215,7 +215,7 @@ function chat:CloseComposerRing(skipDrain)
     local ring = self.composerRing
     if not ring then return end
     ring.returnPending = nil
-    if ring.targetMenu then self:CloseComposerTargetMenu() end
+    if self:IsComposerTargetMenuOpen() then self:CloseComposerTargetMenu() end
     if ring:IsShown() then
         ring.skipDrain = skipDrain
         ring:Hide()
