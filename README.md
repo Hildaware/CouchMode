@@ -101,7 +101,7 @@ Enable **Loot Rolls** in CouchMode settings and accept the UI reload to replace 
 
 Open **Loot** from the upper-right slice of the Chat Composer ring, click the indicator, or type `/cm loot`. Use D-pad up and down to browse items and left and right to highlight an eligible roll icon. Press A to vote or B to close. With a mouse, click a row to inspect it or click a roll icon to vote. The tooltip follows the selected item and includes individual rolls for completed results. Each roll uses the game’s original deadline.
 
-Try **Preview window and badge** in Loot Rolls settings or type `/cm loot preview`. Vote on the two sample items to see the badge change to its waiting state. The preview works with Loot Rolls disabled.
+Try **Preview window and badge** in Loot Rolls settings or type `/cm loot preview`. Hold D-pad up or down to scroll through the sample results. Vote on the two sample items to see the badge change to its waiting state. The preview works with Loot Rolls disabled.
 
 With ConsolePort, turn off **Enable Group Loot** in Cursor settings and **Loot** in the Quick Menu if that option is available.
 

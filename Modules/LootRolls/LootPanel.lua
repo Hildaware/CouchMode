@@ -1,9 +1,12 @@
 local _, addon = ...
 local loot = addon.LootRolls
+local Metal = addon.Components.Metal
 local WIDTH, HEIGHT, TOOLTIP_SPACE = 390, 390, 300
 local INSET, ICON_SIZE, ROW_HEIGHT = 14, 32, 43
 local VOTE_SIZE, VOTE_GAP = 26, 3
 local FALLBACK_ICON = 134400
+local SCROLL_REPEAT_DELAY, SCROLL_REPEAT_INTERVAL = 0.35, 0.09
+local scrollDirections = { PADDUP = -1, PADDDOWN = 1 }
 
 local function text(parent, template)
     local label = parent:CreateFontString(nil, 'OVERLAY', template)
@@ -182,9 +185,8 @@ function loot:BuildPanel()
     frame:SetPoint('CENTER', -TOOLTIP_SPACE / 2, 38)
     frame:SetFrameStrata('FULLSCREEN_DIALOG')
     frame:SetClampedToScreen(true)
-    frame:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-    frame:SetBackdropColor(0.045, 0.054, 0.074, 0.98)
-    frame:SetBackdropBorderColor(0.45, 0.37, 0.24, 1)
+    frame:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8' })
+    frame:SetBackdropColor(0.045, 0.054, 0.074, 0.75)
     frame:EnableMouse(true)
     frame:SetAttribute('nodeignore', true)
     if SmartNavigation_MarkFrameIgnored then SmartNavigation_MarkFrameIgnored(frame) end
@@ -192,11 +194,15 @@ function loot:BuildPanel()
     self.panel = frame
     table.insert(UISpecialFrames, frame:GetName())
 
+    local border = CreateFrame('Frame', nil, frame)
+    border:SetFrameLevel(frame:GetFrameLevel() + 2)
+    border:EnableMouse(false)
+    Metal.PositionBorderFrame(border, frame, Metal.BORDER_OUTSET)
+    local borders = Metal.CreateBorderTextures(border, border)
+    Metal.ApplyBorderTextures(borders, true, 1, 1, 1, 1, Metal.BORDER_SIZE)
+
     frame.title = text(frame, 'GameFontNormalLarge')
     frame.title:SetPoint('TOPLEFT', INSET, -14)
-    local close = CreateFrame('Button', nil, frame, 'UIPanelCloseButton')
-    close:SetPoint('TOPRIGHT', -4, -3)
-    close:SetScript('OnClick', function() self:ClosePanel() end)
 
     frame.list = buildItemList(frame)
     self:BuildItemTooltip(frame)
@@ -228,11 +234,31 @@ function loot:BuildPanelInput()
     capture:SetPropagateKeyboardInput(false)
     capture:SetScript('OnGamePadStick', function() return false end)
     frame.held = {}
-    capture:SetScript('OnGamePadButtonDown', function(_, key)
+
+    local function stopScrolling(input)
+        input.scrollKey = nil
+        input:SetScript('OnUpdate', nil)
+    end
+
+    local function repeatScroll(input, elapsed)
+        input.scrollDelay = input.scrollDelay - elapsed
+        if input.scrollDelay > 0 then return end
+        input.scrollDelay = SCROLL_REPEAT_INTERVAL
+        if not self:MoveSelection(scrollDirections[input.scrollKey]) then stopScrolling(input) end
+    end
+
+    capture:SetScript('OnHide', stopScrolling)
+    capture:SetScript('OnGamePadButtonDown', function(input, key)
         if frame.held[key] then return end
         frame.held[key] = true
-        if key == 'PADDUP' or key == 'PADDDOWN' then
-            self:MoveSelection(key == 'PADDUP' and -1 or 1)
+        local direction = scrollDirections[key]
+        if direction then
+            stopScrolling(input)
+            if self:MoveSelection(direction) then
+                input.scrollKey = key
+                input.scrollDelay = SCROLL_REPEAT_DELAY
+                input:SetScript('OnUpdate', repeatScroll)
+            end
         elseif key == 'PADDLEFT' or key == 'PADDRIGHT' then
             self:MoveChoice(key == 'PADDLEFT' and -1 or 1)
         elseif key == 'PADLSHOULDER' or key == 'PADRSHOULDER' then
@@ -241,9 +267,10 @@ function loot:BuildPanelInput()
             frame.pressedItem, frame.pressedChoice = frame.selected, frame.choice
         end
     end)
-    capture:SetScript('OnGamePadButtonUp', function(_, key)
+    capture:SetScript('OnGamePadButtonUp', function(input, key)
         if not frame.held[key] then return end
         frame.held[key] = nil
+        if input.scrollKey == key then stopScrolling(input) end
         if key == 'PAD1' then
             local item, choice = frame.pressedItem, frame.pressedChoice
             frame.pressedItem, frame.pressedChoice = nil, nil
@@ -291,6 +318,15 @@ function loot:SetPanelStatus(message)
     if self.panel then self.panel.status:SetText(message) end
 end
 
+local function revealSelection(frame)
+    if frame.selected == frame.rows[1] then
+        frame.list:ScrollToBegin(ScrollBoxConstants.NoScrollInterpolation)
+    else
+        frame.list:ScrollToElementData(frame.selected, ScrollBoxConstants.AlignNearest, 0,
+            ScrollBoxConstants.NoScrollInterpolation)
+    end
+end
+
 function loot:RefreshPanel()
     local frame = self.panel
     if not frame or not frame:IsShown() then return end
@@ -321,9 +357,9 @@ function loot:RefreshPanel()
     frame.selected = selected or rows[1]
     frame.empty:SetText(self:HasHistory() and 'No group loot rolls yet.' or 'No active rolls. Loot history is unavailable.')
     frame.empty:SetShown(frame.selected == nil)
-    frame.list:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
+    frame.list:SetDataProvider(provider, selectedKey ~= nil and ScrollBoxConstants.RetainScrollPosition)
     if frame.selected and (not selected or selectedWasVisible) then
-        frame.list:ScrollToElementData(frame.selected, ScrollBoxConstants.AlignNearest, 0, ScrollBoxConstants.NoScrollInterpolation)
+        revealSelection(frame)
     end
     self:RefreshSelection()
 end
@@ -333,9 +369,7 @@ function loot:SelectRow(item, scroll)
     if not item or item == frame.selected then return end
     frame.selected, frame.choice, frame.rollPage = item, nil, 1
     self:SetPanelStatus('')
-    if scroll then
-        frame.list:ScrollToElementData(item, ScrollBoxConstants.AlignNearest, 0, ScrollBoxConstants.NoScrollInterpolation)
-    end
+    if scroll then revealSelection(frame) end
     self:RefreshSelection()
 end
 
@@ -343,10 +377,13 @@ function loot:MoveSelection(offset)
     local frame = self.panel
     for index, item in ipairs(frame.rows) do
         if item == frame.selected then
-            self:SelectRow(frame.rows[index + offset], true)
-            return
+            local nextItem = frame.rows[index + offset]
+            if not nextItem then return false end
+            self:SelectRow(nextItem, true)
+            return true
         end
     end
+    return false
 end
 
 function loot:RefreshChoiceFocus()

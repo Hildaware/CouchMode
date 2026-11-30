@@ -1,6 +1,17 @@
 local addonName, addon = ...
 local loot = addon.LootRolls
 
+local extraResults = {
+    { itemID = 7230, name = "Smite's Mighty Hammer", winner = 'Mira', roll = 92 },
+    { itemID = 5192, name = "Thief's Blade", winner = 'Rowan', roll = 74 },
+    { itemID = 5201, name = 'Emberstone Staff', winner = 'Tess', roll = 83 },
+    { itemID = 5202, name = "Corsair's Overshirt" },
+    { itemID = 5197, name = "Cookie's Tenderizer", winner = 'Arden', roll = 88 },
+    { itemID = 5198, name = "Cookie's Stirring Rod", winner = 'Mira', roll = 76 },
+    { itemID = 10399, name = 'Blackened Defias Armor', winner = 'Rowan', roll = 98 },
+    { itemID = 5200, name = 'Impaling Harpoon' },
+}
+
 local function sampleItem(itemID, name)
     return { key = 'preview:' .. itemID, itemID = itemID, name = name, preview = true }
 end
@@ -38,7 +49,20 @@ local function makePreview()
         { name = 'Rowan', choice = 0 },
         { name = 'Tess', choice = 0 },
     }
-    return { rolls = { shield, ring, cloak }, history = { blade, gloves } }
+    local history = { blade, gloves }
+    for _, result in ipairs(extraResults) do
+        local row = sampleItem(result.itemID, result.name)
+        row.encounter = 'The Deadmines'
+        if result.winner then
+            row.won = { name = result.winner, choice = 2, roll = result.roll, won = true }
+            row.players = { row.won }
+        else
+            row.allPassed = true
+            row.players = gloves.players
+        end
+        history[#history + 1] = row
+    end
+    return { rolls = { shield, ring, cloak }, history = history }
 end
 
 local function loadSampleItem(preview, row)
@@ -49,7 +73,12 @@ local function loadSampleItem(preview, row)
         row.name = item:GetItemName() or row.name
         row.icon = item:GetItemIcon()
         row.quality = item:GetItemQuality()
-        loot:RefreshPanel()
+        if preview.refreshQueued or not loot.panel:IsShown() then return end
+        preview.refreshQueued = true
+        C_Timer.After(0, function()
+            preview.refreshQueued = nil
+            if loot.preview == preview then loot:RefreshPanel() end
+        end)
     end)
 end
 
