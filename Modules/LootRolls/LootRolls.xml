@@ -1,0 +1,8 @@
+<UI xmlns='http://www.blizzard.com/wow/ui/'
+    xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'
+    xsi:schemaLocation='http://www.blizzard.com/wow/ui/'>
+    <Include file='LootRolls.lua'/>
+    <Include file='LootHistory.lua'/>
+    <Include file='LootPanel.lua'/>
+    <Include file='LootPresentation.lua'/>
+</UI>

@@ -5,6 +5,7 @@ local TAB = chat.COMPOSER_TABS
 local function db() return addon.db.profile.chat end
 
 local SLICE_COUNT, SLICE_ANGLE = 8, math.pi / 4
+local LOOT_SLICE = 2
 local WHEEL_SIZE, SLICE_RADIUS = 520, 150
 local directions = {
     PADDRIGHT = { 1, 0 }, PADDUP = { 0, 1 },
@@ -147,9 +148,17 @@ function chat:RefreshComposerRingSlices()
     local ring = self.composerRing
     local isEmotePage = ring.page == 'emotes'
     local pageEntries = isEmotePage and self:GetComposerRingEmotes() or entries
+    local loot = addon.LootRolls
     ring.emotes = isEmotePage and pageEntries or nil
     for index, slice in ipairs(ring.slices) do
         local entry = pageEntries[index]
+        if not isEmotePage and index == LOOT_SLICE and loot and loot:CanOpenPanel() then
+            local pending = loot:GetPendingCount()
+            entry = {
+                label = pending > 0 and ('%s (%d)'):format(LOOT or 'Loot', pending) or (LOOT or 'Loot'),
+                atlas = 'lootroll-toast-icon-need-up', fallback = loot.badgeIcon,
+            }
+        end
         local enabled = entry ~= nil and (isEmotePage or index ~= 1 or self:CanOpenComposerTargetMenu())
         slice:SetShown(entry ~= nil)
         slice:SetEnabled(enabled)
@@ -232,7 +241,9 @@ function chat:ActivateComposerRingSlice()
         return
     end
     ring.mainSelection = index
-    if index == 1 then self:OpenComposerTargetMenu()
+    if index == LOOT_SLICE then
+        if addon.LootRolls then addon.LootRolls:OpenPanel() end
+    elseif index == 1 then self:OpenComposerTargetMenu()
     elseif index == 3 then self:OpenComposer(TAB.KEYBOARD, 'main')
     elseif index == 5 then self:OpenComposer(TAB.SHORTCUTS, 'main')
     else self:SetComposerRingPage('emotes') end

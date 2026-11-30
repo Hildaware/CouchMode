@@ -17,7 +17,7 @@ local modulePaths = {}
 -- Ordered list of modules that contribute defaults and settings panels.
 -- Order here determines tab order in the settings dialog.
 local MODULES = { 'Bags', 'Merchant', 'CastBar', 'Nameplates', 'Minimap', 'Tips', 'Party', 'PlayerHealthBar', 'PlayerPowerBar',
-    'PlayerManaBar', 'Chat', 'ChatBubbles', 'Toasts', 'QualityOfLife' }
+    'PlayerManaBar', 'Chat', 'ChatBubbles', 'Toasts', 'QualityOfLife', 'LootRolls' }
 
 -- Modules whose options are nested together under a single "Player Bars" group.
 local PLAYER_BAR_MODULES = { CastBar = true, PlayerHealthBar = true, PlayerPowerBar = true, PlayerManaBar = true }
@@ -132,6 +132,11 @@ function options:OnInitialize()
 
     LibStub('AceConsole-3.0'):RegisterChatCommand('cm', function(args)
         local cmd, rest = tostring(args or ''):match('^%s*(%S*)%s*(.-)%s*$')
+        if cmd == 'loot' then
+            if addon.LootRolls:IsEnabled() then addon.LootRolls:TogglePanel()
+            else self:OpenModule('LootRolls') end
+            return
+        end
         -- `/cm chat ...` drives the Chat module's mock/testing subcommands.
         if cmd == 'chat' then
             local sub, arg = rest:match('^%s*(%S*)%s*(.-)%s*$')

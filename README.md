@@ -95,6 +95,14 @@ Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim w
 
 ![keyboard](https://media.forgecdn.net/attachments/2225/434/chat-composer-annotated-png.png)
 
+## Loot Rolls
+
+Enable **Loot Rolls** in CouchMode settings and accept the UI reload to replace the group-roll popups with a small indicator. A bright count means items need your vote. A dim count means you’re waiting for results.
+
+Open **Loot** from the upper-right slice of the Chat Composer ring, click the indicator, or type `/cm loot`. Use the D-pad to browse items, A to open and select a roll choice, X to inspect the item, and B to go back or close the panel. The recent results show who won and the player rolls the client makes available. Each roll uses the game’s original deadline.
+
+With ConsolePort, turn off **Enable Group Loot** in Cursor settings and **Loot** in the Quick Menu if that option is available.
+
 ## 🗯️ Chat Bubbles
 ### Bring NPC dialogue into the scene
 
