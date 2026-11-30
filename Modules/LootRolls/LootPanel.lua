@@ -5,9 +5,6 @@ local INSET, ICON_SIZE, ROW_HEIGHT = 14, 32, 43
 local VOTE_SIZE, VOTE_GAP = 26, 3
 local FALLBACK_ICON = 134400
 
-local voteLabels = {}
-for _, choice in ipairs(loot.choices) do voteLabels[#voteLabels + 1] = choice.label end
-
 local function text(parent, template)
     local label = parent:CreateFontString(nil, 'OVERLAY', template)
     label:SetJustifyH('LEFT')
@@ -210,26 +207,14 @@ function loot:BuildPanel()
     frame.status:SetPoint('BOTTOMLEFT', INSET, 10)
     frame.status:SetPoint('RIGHT', -INSET, 0)
     frame.status:SetTextColor(1, 0.62, 0.40)
-    frame.legend = addon.Components.GamepadLegend.Create(frame, {
-        displayOnly = true, centered = true, singleRow = true,
-        prompts = {
-            { keys = { 'PADDLEFT', 'PADDRIGHT' }, label = 'Choose', show = function() return frame.choice ~= nil end },
-            { keys = { 'PAD1' }, label = function() return self.choiceLabels[frame.choice] or 'Vote' end,
-                sizingLabels = voteLabels, show = function() return frame.choice ~= nil end },
-            { keys = { 'PADLSHOULDER', 'PADRSHOULDER' }, label = 'More rolls',
-                show = function() return self:GetRollPageCount() > 1 end },
-            { keys = { 'PAD2' }, label = CLOSE or 'Close' },
-        },
-    })
 
     self:BuildPanelInput()
     frame:SetScript('OnHide', function()
         frame.tooltip:Hide()
         frame.list:RemoveDataProvider()
-        frame.legend:Hide()
         self:EndPreview()
     end)
-    local scale = math.min(1, UIParent:GetWidth() * 0.94 / (WIDTH + TOOLTIP_SPACE), UIParent:GetHeight() * 0.85 / (HEIGHT + 52))
+    local scale = math.min(1, UIParent:GetWidth() * 0.94 / (WIDTH + TOOLTIP_SPACE), UIParent:GetHeight() * 0.85 / HEIGHT)
     frame:SetScale(scale)
 end
 
@@ -290,7 +275,6 @@ function loot:OpenPanel()
     end
     frame:Show()
     self:RefreshPanel()
-    frame.legend:Show()
     return true
 end
 
@@ -370,7 +354,6 @@ function loot:RefreshChoiceFocus()
     frame.list:ForEachFrame(function(row)
         if row.votes then updateRowFocus(row) end
     end)
-    frame.legend:Refresh()
 end
 
 function loot:RefreshSelection()
