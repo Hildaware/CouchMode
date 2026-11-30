@@ -39,7 +39,7 @@ function chat:LayoutComposerRing()
     local ring = self.composerRing
     if not ring then return end
     ring:SetScale(math.min(1, UIParent:GetWidth() * 0.88 / WHEEL_SIZE,
-        UIParent:GetHeight() * 0.88 / (WHEEL_SIZE + 62)))
+        UIParent:GetHeight() * 0.88 / WHEEL_SIZE))
 end
 
 function chat:BuildComposerRing()
@@ -48,7 +48,7 @@ function chat:BuildComposerRing()
 
     local ring = CreateFrame('Frame', 'CouchModeChatComposerRing', UIParent)
     ring:SetSize(WHEEL_SIZE, WHEEL_SIZE)
-    ring:SetPoint('CENTER', UIParent, 'CENTER', 0, 24)
+    ring:SetPoint('CENTER', UIParent, 'CENTER')
     ring:SetFrameStrata('FULLSCREEN_DIALOG')
     ring:EnableMouse(true)
     ring:SetAttribute('nodeignore', true)
@@ -104,19 +104,10 @@ function chat:BuildComposerRing()
         ring.slices[index] = slice
     end
 
-    ring.legend = addon.Components.GamepadLegend.Create(ring, {
-        displayOnly = true, centered = true, singleRow = true, gap = 4,
-        prompts = {
-            { keys = { 'PAD2' }, label = function() return ring.page == 'emotes' and 'Back' or (CLOSE or 'Close') end,
-                sizingLabels = { 'Back', 'Close' } },
-            { keys = { 'PAD3' }, label = 'Browse All Emotes', show = function() return ring.page == 'emotes' end },
-        },
-    })
     self:BuildComposerCapture(ring, self.ComposerRingButton, self.ComposerRingStick)
     self:BuildComposerTargetMenu(ring)
     ring:SetScript('OnHide', function()
         ring.activation, ring.aimStick = nil, nil
-        ring.legend:Hide()
         if not ring.targetMenu then ring:UnregisterEvent('PLAYER_TARGET_CHANGED') end
         if not ring.skipDrain then chat:DrainComposerInput() end
     end)
@@ -191,11 +182,10 @@ function chat:SetComposerRingPage(page, selected)
     ring.held = {}
     ring.leftReady, ring.rightReady = false, false
     self:SeedComposerHeldInput(ring)
-    ring.title:SetText(page == 'emotes' and 'Emotes' or 'Chat Composer')
-    ring.status:SetText('Hold Chat Composer to aim')
+    ring.title:SetText(page == 'emotes' and 'Emotes' or '')
+    ring.status:SetText('')
     self:RefreshComposerRingSlices()
     self:SelectComposerRingSlice(selected)
-    ring.legend:Refresh()
 end
 
 function chat:OpenComposerRing(page, selected)
@@ -217,7 +207,6 @@ function chat:OpenComposerRing(page, selected)
     addon.Utils.RegisterEventIfValid(ring, 'PLAYER_TARGET_CHANGED')
     ring:Show()
     ring.capture:Show()
-    ring.legend:Show()
     self:Touch()
     return true
 end
@@ -262,14 +251,13 @@ function chat:BeginComposerRingHold(button)
     ring.activation = button or self:ComposerToggleInput(nil, ring.held) or true
     ring.aimStick = nil
     self:SelectComposerRingSlice(nil)
-    ring.status:SetText('Release Chat Composer to select')
+    ring.status:SetText('')
 end
 
 function chat:EndComposerRingHold()
     local ring = self.composerRing
     if not ring or not ring:IsShown() or not ring.activation then return end
     ring.activation, ring.aimStick = nil, nil
-    ring.status:SetText('Hold Chat Composer to aim')
     local slice = ring.slices[ring.selected]
     if slice and slice:IsEnabled() then self:ActivateComposerRingSlice()
     elseif ring.page == 'main' then self:CloseComposerRing() end
