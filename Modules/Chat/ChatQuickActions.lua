@@ -1,7 +1,6 @@
 -- Profile-backed shortcut phrases.
 local _, addon = ...
 local chat = addon.Chat
-local TAB = chat.COMPOSER_TABS
 local Input = addon.ChatInput
 local function db() return addon.db.profile.chat end
 
@@ -98,7 +97,7 @@ function chat:BuildComposerReplies(page)
         local index = slot
         local button = shortcutButton(page, buttonWidth, buttonHeight, function()
             chat.composer.replyIndex = chat.composer.replyFirst + index - 1
-            chat:InsertComposerReply()
+            chat:SendSelectedComposerReply()
         end)
         button:SetPoint('TOPLEFT', ((slot - 1) % REPLY_COLUMNS) * (buttonWidth + columnGap),
             -math.floor((slot - 1) / REPLY_COLUMNS) * (buttonHeight + rowGap))
@@ -137,7 +136,7 @@ function chat:RefreshComposerReplies()
     end
     frame.replyEmpty:SetShown(#replies == 0)
     frame.replyCount:SetText(pageCount > 0 and ('Page ' .. (pageIndex + 1) .. ' / ' .. pageCount) or '')
-    frame.replyCount:SetShown(self.composerTab == TAB.SHORTCUTS and pageCount > 0)
+    frame.replyCount:SetShown(self.composerView == 'replies' and pageCount > 0)
 end
 
 function chat:PageComposerReplies(direction)
@@ -168,9 +167,34 @@ function chat:MoveComposerReply(dx, dy)
     self:RefreshComposerReplies()
 end
 
-function chat:InsertComposerReply()
+function chat:SendSelectedComposerReply()
+    if self.composer.channels:IsShown() then return end
     local phrase = self:GetQuickReplies()[self.composer.replyIndex]
-    if not phrase then return end
-    Input:InsertPhrase(phrase)
-    self:SetComposerTab(TAB.KEYBOARD)
+    if phrase then self:SendComposerReply(phrase) end
+end
+
+function chat:SendComposerReply(phrase)
+    local inComposer = self:IsComposerOpen()
+    local destination = inComposer and Input:CaptureDraft() or self:GetComposerDraft()
+    local errorText
+    if not destination or not Input:DestinationAvailable(destination) then
+        errorText = 'This destination is unavailable. Choose a channel before sending.'
+    elseif not Input:SendPhrase(phrase, destination) then
+        errorText = 'Unable to send the quick reply.'
+    end
+    if errorText then
+        if inComposer then self:SetComposerStatus(errorText)
+        else self.composerRing.status:SetText(errorText) end
+        return
+    end
+
+    self.composerDraft = nil
+    if inComposer then
+        self:CloseComposer(true)
+    else
+        local editBox = Input:GetEditBox()
+        if editBox then editBox:SetText('') end
+        self:CloseComposerRing()
+    end
+    Input:SelectDestination(destination)
 end

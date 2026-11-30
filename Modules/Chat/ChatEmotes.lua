@@ -2,12 +2,12 @@
 local _, addon = ...
 local chat = addon.Chat
 local Input = addon.ChatInput
-local TAB = chat.COMPOSER_TABS
 local function db() return addon.db.profile.chat end
 local ICON_SHEET = 'Interface\\AddOns\\CouchMode\\Resources\\Media\\Emotes\\emote-icons-focused.tga'
 local EXTRA_ICON_SHEET = 'Interface\\AddOns\\CouchMode\\Resources\\Media\\Emotes\\emote-icons-extra.tga'
-local COLUMNS, COLUMN_GAP, ROW_GAP, LABEL_HEIGHT = 10, 4, 4, 22
+local COLUMNS, COLUMN_GAP, ROW_GAP, LABEL_HEIGHT = 11, 4, 4, 22
 local DEADZONE, SMOOTH_TIME = 0.16, 0.075
+local ROLL_TOKEN = 'RANDOM_ROLL'
 local defaultRingEmotes = { 'WAVE', 'THANK', 'SIT', 'CLAP', 'CHEER', 'LAUGH', 'BYE', 'BOW' }
 local emoteHistorySize = #defaultRingEmotes
 local emotes = {
@@ -25,6 +25,7 @@ local emotes = {
     { 'SLEEP', 'Sleep', extraIcon = 10 }, { 'SIT', 'Sit', extraIcon = 11 },
     { 'KNEEL', 'Kneel', extraIcon = 12 }, { 'SHY', 'Shy', extraIcon = 13 },
     { 'CONGRATULATE', 'Congratulations', extraIcon = 14 }, { 'TRAIN', 'Train', extraIcon = 15 },
+    { ROLL_TOKEN, ROLL or 'Roll', texture = 'Interface\\Buttons\\UI-GroupLoot-Dice-Up' },
 }
 
 local emoteIndices = {}
@@ -53,8 +54,8 @@ end
 
 function chat:SetComposerEmoteIcon(texture, index)
     local spec = index and emotes[index]
-    if not spec then
-        texture:SetTexture(3750314)
+    if not spec or spec.texture then
+        texture:SetTexture(spec and spec.texture or 3750314)
         texture:SetTexCoord(0, 1, 0, 1)
         return
     end
@@ -67,7 +68,7 @@ function chat:SetComposerEmoteIcon(texture, index)
 end
 
 local function appendEmote(history, seen, token)
-    if #history == emoteHistorySize or type(token) ~= 'string' or seen[token] then return end
+    if #history == emoteHistorySize or type(token) ~= 'string' or token == ROLL_TOKEN or seen[token] then return end
     if not emoteIndices[token] and not nativeEmoteCommand(token) then return end
     seen[token] = true
     history[#history + 1] = token
@@ -83,19 +84,22 @@ local function recentEmotes(first)
     return history, seen
 end
 
-function chat:GetComposerRingEmotes()
+function chat:GetComposerRingEmotes(limit)
     local tokens, seen = recentEmotes()
     for _, token in ipairs(defaultRingEmotes) do appendEmote(tokens, seen, token) end
 
     local slices = {}
-    for i, token in ipairs(tokens) do
+    for i = 1, math.min(#tokens, limit - 1) do
+        local token = tokens[i]
         local index = emoteIndices[token]
         local fallback = index and emotes[index][2] or token
         local label = emoteLabel(token, fallback):gsub('^%l', string.upper)
         if token == 'BYE' and GetLocale():sub(1, 2) == 'en' then label = 'Farewell' end
         slices[i] = { token = token, index = index, label = label }
     end
-    return slices
+    local rollIndex = emoteIndices[ROLL_TOKEN]
+    slices[#slices + 1] = { token = ROLL_TOKEN, index = rollIndex, label = emotes[rollIndex][2] }
+    return slices, #emotes
 end
 
 local performingComposerEmote
@@ -123,14 +127,25 @@ end
 function chat:BuildComposerEmotes(page)
     local frame = self.composer
     frame.emoteButtons = {}
+    -- Keep the original indices for looking up cells in the icon sheets.
+    local entries = {}
+    for index, spec in ipairs(emotes) do
+        entries[index] = { index = index, token = spec[1], name = spec.label or emoteLabel(spec[1], spec[2]) }
+    end
+    table.sort(entries, function(left, right)
+        local order = strcmputf8i(left.name, right.name)
+        if order == 0 then return left.index < right.index end
+        return order < 0
+    end)
+
     local surface = CreateFrame('Frame', nil, page)
     surface:SetPoint('TOPLEFT')
     surface:SetSize(page:GetWidth(), page:GetHeight() - LABEL_HEIGHT)
     frame.emoteSurface = surface
-    local rows = math.ceil(#emotes / COLUMNS)
+    local rows = math.ceil(#entries / COLUMNS)
     local width = (surface:GetWidth() - (COLUMNS - 1) * COLUMN_GAP) / COLUMNS
     local height = (surface:GetHeight() - (rows - 1) * ROW_GAP) / rows
-    for i, spec in ipairs(emotes) do
+    for i, entry in ipairs(entries) do
         local index = i
         local button = CreateFrame('Button', nil, surface, 'BackdropTemplate')
         button:SetSize(width, height)
@@ -140,12 +155,13 @@ function chat:BuildComposerEmotes(page)
         button.centerX, button.centerY = x + width / 2, y + height / 2
         button:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8',
             edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-        button.emoteName = spec.label or emoteLabel(spec[1], spec[2])
+        button.emoteName = entry.name
+        button.emoteToken = entry.token
         button.icon = button:CreateTexture(nil, 'ARTWORK')
         local iconSize = math.min(50, width - 4, height - 4)
         button.icon:SetSize(iconSize, iconSize)
         button.icon:SetPoint('CENTER')
-        self:SetComposerEmoteIcon(button.icon, i)
+        self:SetComposerEmoteIcon(button.icon, entry.index)
         button:SetScript('OnEnter', function()
             frame.emoteHover = index
             chat:RefreshComposerEmotes()
@@ -205,7 +221,7 @@ end
 function chat:DrawComposerEmotePointer()
     local frame = self.composer
     if not frame.emotePointer then return end
-    local shown = frame.emotePointerActive and self.composerTab == TAB.EMOTES
+    local shown = frame.emotePointerActive and self.composerView == 'emotes'
         and self.composerActive and not frame.channels:IsShown()
     frame.emotePointer:SetShown(shown)
     frame.emoteBand:SetShown(shown and (math.abs(frame.emotePointerX) + math.abs(frame.emotePointerY) > 0.001))
@@ -293,7 +309,7 @@ end
 
 function chat:UpdateComposerEmotePointer(elapsed)
     local frame = self.composer
-    if self.composerTab ~= TAB.EMOTES or frame.channels:IsShown() or not frame.emotePointerActive then
+    if self.composerView ~= 'emotes' or frame.channels:IsShown() or not frame.emotePointerActive then
         self:DrawComposerEmotePointer()
         return
     end
@@ -315,6 +331,11 @@ function chat:UpdateComposerEmotePointer(elapsed)
 end
 
 function chat:PerformComposerEmoteToken(token)
+    if token == ROLL_TOKEN then
+        if RandomRoll and pcall(RandomRoll, 1, 100) then return true end
+        return false, 'Unable to roll right now.'
+    end
+
     performingComposerEmote = true
     local success = addon.Utils.TryPerformEmote(token)
     performingComposerEmote = false
@@ -337,8 +358,9 @@ function chat:PerformComposerEmoteToken(token)
 end
 
 function chat:PerformComposerEmote()
-    local spec = emotes[self.composer.emoteIndex or 0]
-    if not spec then return end
-    local success, errorText = self:PerformComposerEmoteToken(spec[1])
+    local frame = self.composer
+    local button = frame.emoteButtons[frame.emoteIndex]
+    if not button then return end
+    local success, errorText = self:PerformComposerEmoteToken(button.emoteToken)
     if success then self:CloseComposer() elseif errorText then self:SetComposerStatus(errorText) end
 end

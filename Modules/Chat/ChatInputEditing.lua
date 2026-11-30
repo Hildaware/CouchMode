@@ -130,19 +130,6 @@ function Input:Backspace()
     end
 end
 
-function Input:InsertPhrase(phrase)
-    if type(phrase) ~= 'string' or phrase:match('^%s*/') then return end
-    local frame = self:GetEditBox()
-    if not frame then return end
-    local text, cursor = frame:GetText(), frame:GetCursorPosition()
-    phrase = phrase:gsub('[\r\n]', ' '):gsub('|', '||')
-    local before, after = text:sub(cursor, cursor), text:sub(cursor + 1, cursor + 1)
-    if cursor > 0 and not before:match('%s') then phrase = ' ' .. phrase end
-    if after ~= '' and not after:match('%s') then phrase = phrase .. ' ' end
-    frame:Insert(phrase)
-    changedByController(frame)
-end
-
 local channelLabels = {
     SAY = SAY_MESSAGE or 'Say', YELL = YELL_MESSAGE or 'Yell',
     PARTY = PARTY_MESSAGE or 'Party', RAID = RAID_MESSAGE or 'Raid',
@@ -150,8 +137,8 @@ local channelLabels = {
     WHISPER = WHISPER_MESSAGE or 'Whisper', BN_WHISPER = WHISPER_MESSAGE or 'Whisper',
 }
 
-function Input:GetDestinationLabel(compact)
-    local draft = self:CaptureDraft()
+function Input:GetDestinationLabel(compact, draft)
+    draft = draft or self:CaptureDraft()
     if not draft then return '' end
     local label = channelLabels[draft.chatType] or draft.chatType
     if draft.chatType == 'WHISPER' or draft.chatType == 'BN_WHISPER' then
@@ -166,13 +153,13 @@ function Input:GetDestinationLabel(compact)
     return label
 end
 
-function Input:GetDestinationColor()
-    local frame = self:GetEditBox()
-    local kind = frame and get(frame, 'GetChatType', 'chatType') or 'SAY'
+function Input:GetDestinationColor(draft)
+    draft = draft or self:CaptureDraft()
+    local kind = draft and draft.chatType or 'SAY'
     local info = ChatTypeInfo and ChatTypeInfo[kind]
     if kind == 'CHANNEL' and ChatTypeInfo then
         -- Match Blizzard's edit-box header, including customized numbered-channel colors.
-        local id = GetChannelName(get(frame, 'GetChannelTarget', 'channelTarget') or 0)
+        local id = GetChannelName(draft.channel or 0)
         if id and id > 0 then info = ChatTypeInfo['CHANNEL' .. id] or info end
     end
     if info and info.r and info.g and info.b then return info.r, info.g, info.b end
@@ -213,13 +200,13 @@ function Input:GetDestinations()
     return result
 end
 
-function Input:DestinationAvailable()
-    local draft = self:CaptureDraft()
+function Input:DestinationAvailable(draft)
+    draft = draft or self:CaptureDraft()
     if not draft then return false end
     local kind = draft.chatType
     if kind == 'PARTY' then return IsInGroup()
     elseif kind == 'RAID' then return IsInRaid()
-    elseif kind == 'GUILD' then return IsInGuild()
+    elseif kind == 'GUILD' or kind == 'OFFICER' then return IsInGuild()
     elseif kind == 'INSTANCE_CHAT' then
         return LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
     elseif kind == 'WHISPER' or kind == 'BN_WHISPER' then
@@ -229,6 +216,28 @@ function Input:DestinationAvailable()
         return id and id > 0
     end
     return true
+end
+
+function Input:SendPhrase(phrase, destination)
+    local text = phrase:gsub('|', '||')
+    if ChatFrameUtil and ChatFrameUtil.SubstituteChatMessageBeforeSend then
+        text = ChatFrameUtil.SubstituteChatMessageBeforeSend(text)
+    end
+    local kind = destination.chatType
+    local ok, result
+    -- Match the native chat box's separate Battle.net whisper path.
+    if kind == 'BN_WHISPER' then
+        local send = C_BattleNet and C_BattleNet.SendWhisper or BNSendWhisper
+        local accountID = BNet_GetBNetIDAccount and BNet_GetBNetIDAccount(destination.target)
+        if not send or not accountID then return false end
+        ok, result = pcall(send, accountID, text)
+    else
+        local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+        if not send then return false end
+        local target = kind == 'CHANNEL' and destination.channel or (kind == 'WHISPER' and destination.target or nil)
+        ok, result = pcall(send, text, kind, destination.language, target)
+    end
+    return ok and result ~= false
 end
 
 function Input:SelectDestination(destination)

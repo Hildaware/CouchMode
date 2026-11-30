@@ -24,9 +24,9 @@ function chat:BuildQuickRepliesOptions()
         name = 'Quick Replies', type = 'group', order = 35,
         args = {
             description = { type = 'description', order = 0,
-                name = 'Open Chat Composer through Key Bindings, or use the button below. Selecting a phrase inserts it into your draft; Send remains a separate action.' },
-            open = { type = 'execute', name = 'Open Chat Composer', order = 1,
-                func = function() chat:OpenComposer() end },
+                name = 'Open Chat Composer through Key Bindings, or use the button below. Selecting a phrase sends it to the current channel and clears your draft.' },
+            open = { type = 'execute', name = 'Open Quick Replies', order = 1,
+                func = function() chat:OpenComposer('replies') end },
             selected = {
                 type = 'select', name = 'Phrase', order = 2, width = 'full',
                 values = function()

@@ -91,9 +91,13 @@ Write messages with a controller using the built-in on-screen keyboard, choose a
 
 Select your channel or whisper recipient, prepare your message, and send when you’re ready. Mouse and keyboard input work too.
 
-Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim with the stick or D-pad, and release the binding to select Keyboard, Quick Replies, Emotes, or Target Menu. Center the stick before releasing to cancel a stick selection. On the Emotes ring, aim with the right stick and press Select to perform the highlighted emote, or press X to browse the full picker. Recently used emotes move to the front of the ring.
+Assign **CouchMode → Chat Composer** in Key Bindings. Hold that binding, aim with either stick or the D-pad, and release the binding to choose a shortcut. Center the stick before releasing to cancel a stick selection.
 
-In **Target Menu**, choose the marker entry outside combat. Use D-pad up and down to pick a marker, then press Select or click the marker to apply it. Back returns to Target Menu.
+With CouchMode Chat enabled, choose **Chat History** in the lower-left slice to open the chat history window.
+
+Quick Replies and Emotes open their own rings. Aim with either stick and press Select to send a reply or perform an emote. Quick Replies send to the channel shown in the center and clear any draft. Click the left stick or the channel name to choose another channel. The rings show up to eight items, or seven plus **Browse All** at the bottom when there are more. Press X to jump straight to the full picker. Press Close to return to gameplay from any ring or picker. Quick Replies follow the order in settings, with longer phrases shown in full when highlighted. Recently used emotes move to the front of their ring.
+
+In **Target Menu**, choose the marker entry outside combat. Use D-pad up and down to pick a marker, then press Select or click the marker to apply it.
 
 ![keyboard](https://media.forgecdn.net/attachments/2225/434/chat-composer-annotated-png.png)
 

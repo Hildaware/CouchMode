@@ -1,7 +1,6 @@
 -- Fixed input capture: no native binding-stack records or combat-time rebinding.
 local _, addon = ...
 local chat = addon.Chat
-local TAB = chat.COMPOSER_TABS
 local Input = addon.ChatInput
 local Icons = addon.Components.GamepadIcons
 local DELAY, INTERVAL = 0.35, 0.08
@@ -150,11 +149,9 @@ function chat:MoveComposerSelection(dx, dy)
             if frame.selectorKind ~= kind then self:SetComposerSelectorKind(kind) end
             return
         end
-        local count = #frame.destinations
-        if count > 0 then frame.channelIndex = ((frame.channelIndex - 1 + dy) % count) + 1 end
-        self:RefreshComposerChannels()
-    elseif self.composerTab == TAB.KEYBOARD then self:MoveComposerKey(dx, dy)
-    elseif self.composerTab == TAB.SHORTCUTS then self:MoveComposerReply(dx, dy)
+        self:MoveComposerChannelSelection(frame, dy)
+    elseif self.composerView == 'keyboard' then self:MoveComposerKey(dx, dy)
+    elseif self.composerView == 'replies' then self:MoveComposerReply(dx, dy)
     else self:MoveComposerEmote(dx, dy) end
 end
 
@@ -190,28 +187,26 @@ function chat:ComposerGamepadButton(key, down)
     frame.held[key] = true
     local toggle, modifier = self:ComposerToggleInput(key, frame.held)
     if toggle then self:CloseComposer(); return end
-    if key == 'PADRTRIGGER' and modifier and self.composerTab ~= TAB.EMOTES
+    if key == 'PADRTRIGGER' and modifier and self.composerView ~= 'emotes'
         and not frame.channels:IsShown() then
         -- R2 alone still sends on release, while R2+Start can close safely.
         frame.pendingComposerSend = true
         return
     end
     if directions[key] then self:StartComposerRepeat(key)
-    elseif key == 'PAD2' then self:ComposerBack()
+    elseif key == 'PAD2' then self:CloseComposer()
     elseif key == 'PAD1' then
         if frame.channels:IsShown() then self:ChooseComposerChannel()
-        elseif self.composerTab == TAB.KEYBOARD then self:PressComposerKey()
-        elseif self.composerTab == TAB.SHORTCUTS then self:InsertComposerReply()
+        elseif self.composerView == 'keyboard' then self:PressComposerKey()
+        elseif self.composerView == 'replies' then self:SendSelectedComposerReply()
         else self:PerformComposerEmote() end
-    elseif key == 'PADLSHOULDER' then self:SetComposerTab(self.composerTab - 1)
-    elseif key == 'PADRSHOULDER' then self:SetComposerTab(self.composerTab + 1)
-    elseif key == 'PADLSTICK' and self.composerTab ~= TAB.EMOTES then self:ToggleComposerChannels()
-    elseif key == 'PADRSTICK' and self.composerTab == TAB.KEYBOARD and not frame.channels:IsShown() then
+    elseif key == 'PADLSTICK' and self.composerView ~= 'emotes' then self:ToggleComposerChannels()
+    elseif key == 'PADRSTICK' and self.composerView == 'keyboard' and not frame.channels:IsShown() then
         frame.symbols = not frame.symbols
         self:RefreshComposerKeyboard()
-    elseif not frame.channels:IsShown() and self.composerTab ~= TAB.EMOTES then
+    elseif not frame.channels:IsShown() and self.composerView ~= 'emotes' then
         if key == 'PADRTRIGGER' then self:SubmitComposer()
-        elseif self.composerTab == TAB.KEYBOARD then
+        elseif self.composerView == 'keyboard' then
             if key == 'PAD3' then self:StartComposerRepeat('delete')
             elseif key == 'PAD4' then Input:InsertSpace()
             elseif key == 'PADLTRIGGER' then frame.shift = true; self:RefreshComposerKeyboard() end
@@ -229,7 +224,7 @@ function chat:ComposerGamepadStick(stick, x, y)
     local readyKey = stick == 'Left' and 'leftReady' or 'rightReady'
     local directionKey = stick == 'Left' and 'leftDirection' or 'rightDirection'
     local prior = frame[directionKey]
-    if stick == 'Left' and self.composerTab == TAB.KEYBOARD and not frame.channels:IsShown() then
+    if stick == 'Left' and self.composerView == 'keyboard' and not frame.channels:IsShown() then
         if length < KEYBOARD_DEADZONE then
             frame.leftReady = true
             -- Brake immediately on release: smoothing must not cause drift.
@@ -253,7 +248,7 @@ function chat:ComposerGamepadStick(stick, x, y)
         frame.keyboardMoveX, frame.keyboardMoveY = x * scale, y * scale
         return
     end
-    if stick == 'Left' and self.composerTab == TAB.EMOTES and not frame.channels:IsShown() then
+    if stick == 'Left' and self.composerView == 'emotes' and not frame.channels:IsShown() then
         self:ComposerEmoteStick(x, y)
         return
     end
@@ -268,7 +263,7 @@ function chat:ComposerGamepadStick(stick, x, y)
     if stick == 'Left' then
         if math.abs(x) > math.abs(y) then action = x < 0 and 'PADDLEFT' or 'PADDRIGHT'
         else action = y > 0 and 'PADDUP' or 'PADDDOWN' end
-    elseif self.composerTab == TAB.KEYBOARD and not frame.channels:IsShown() and math.abs(x) > math.abs(y) then
+    elseif self.composerView == 'keyboard' and not frame.channels:IsShown() and math.abs(x) > math.abs(y) then
         action = x < 0 and 'caretLeft' or 'caretRight'
     end
     if action and action ~= prior then
@@ -279,7 +274,7 @@ end
 
 function chat:MoveComposerKeyboardPointer(elapsed)
     local frame = self.composer
-    if self.composerTab ~= TAB.KEYBOARD or frame.channels:IsShown()
+    if self.composerView ~= 'keyboard' or frame.channels:IsShown()
         or not frame.keyboardPointerActive or not frame.keyboardStickActive then return end
     -- Smooth velocity instead of chasing an absolute stick position. Integrate
     -- the exponential exactly so travel is independent of the frame rate.

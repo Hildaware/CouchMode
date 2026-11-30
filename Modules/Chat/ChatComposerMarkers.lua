@@ -1,7 +1,7 @@
 local _, addon = ...
 local chat = addon.Chat
 local SELECT_KEY = GAMEPAD_FACE_BOTTOM or 'PAD1'
-local BACK_KEY = GAMEPAD_FACE_RIGHT or 'PAD2'
+local CLOSE_KEY = GAMEPAD_FACE_RIGHT or 'PAD2'
 local FIRST_MARKER, LAST_MARKER = 8, 0
 local ROW_HEIGHT, INSET = 24, 10
 
@@ -88,9 +88,9 @@ function chat:BuildComposerMarkerPicker(ring)
     navigation:RegisterForClicks('AnyUp')
     navigation:SetScript('OnClick', function(_, action)
         if not picker:IsShown() or InCombatLockdown() then return end
-        if action == 'Back' then
+        if action == 'Close' then
             picker:Hide()
-            chat:OpenComposerTargetMenu()
+            chat:DrainComposerInput()
         elseif action == 'Up' or action == 'Down' then
             chat:SelectComposerMarker(picker.selected + (action == 'Up' and 1 or -1))
         end
@@ -143,7 +143,7 @@ function chat:OpenComposerMarkerPicker()
     local navigation = picker.navigation:GetName()
     SetOverrideBindingClick(picker, true, 'PADDUP', navigation, 'Up')
     SetOverrideBindingClick(picker, true, 'PADDDOWN', navigation, 'Down')
-    SetOverrideBindingClick(picker, true, BACK_KEY, navigation, 'Back')
+    SetOverrideBindingClick(picker, true, CLOSE_KEY, navigation, 'Close')
     addon.Utils.RegisterEventIfValid(picker, 'GLOBAL_MOUSE_DOWN')
     addon.Utils.RegisterEventIfValid(ring, 'PLAYER_TARGET_CHANGED')
     picker:Show()

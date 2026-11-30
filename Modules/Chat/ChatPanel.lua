@@ -604,10 +604,8 @@ function chat:Toggle()
 end
 
 function chat:FocusInput()
-    if self:IsComposerRingOpen() then self:OpenComposer(self.COMPOSER_TABS.KEYBOARD, 'main'); return end
-    if self:IsComposerOpen() then
-        self:SetComposerTab(self.COMPOSER_TABS.KEYBOARD)
-        self:ResumeComposer()
+    if self:IsComposerOpen() or self:IsComposerRingOpen() then
+        self:OpenComposer('keyboard')
         return
     end
     if self:IsHistoryModeOpen() then self:CloseHistoryMode() end

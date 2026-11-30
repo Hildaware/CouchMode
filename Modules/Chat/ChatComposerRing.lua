@@ -1,12 +1,13 @@
 local _, addon = ...
 local chat = addon.Chat
 local Input = addon.ChatInput
-local TAB = chat.COMPOSER_TABS
 local function db() return addon.db.profile.chat end
 
 local SLICE_COUNT, SLICE_ANGLE = 8, math.pi / 4
-local LOOT_SLICE = 2
+local LOOT_SLICE, HISTORY_SLICE = 2, 6
+local BOTTOM_SLICE = 7
 local WHEEL_SIZE, SLICE_RADIUS = 520, 150
+local REPLY_PREVIEW_WIDTH, REPLY_PREVIEW_HEIGHT = 180, 64
 local directions = {
     PADDRIGHT = { 1, 0 }, PADDUP = { 0, 1 },
     PADDLEFT = { -1, 0 }, PADDDOWN = { 0, -1 },
@@ -17,12 +18,41 @@ local entries = {
         fallback = 'Interface\\Buttons\\UI-GroupLoot-Dice-Up' },
     [3] = { label = 'Keyboard', atlas = 'gamepad-radial-icon-macros-down', fallback = 134939 },
     [5] = { label = 'Quick Replies', atlas = 'gamepad-radial-icon-chat', fallback = 134377 },
+    [HISTORY_SLICE] = { label = 'Chat History', atlas = 'gamepad-radial-icon-quests',
+        fallback = 'Interface\\Icons\\INV_Misc_Book_09' },
     [7] = { label = 'Emotes', atlas = 'gamepad-radial-icon-emotes-down', fallback = 3750314 },
 }
+local submenuTitles = {
+    emotes = 'Emotes',
+    replies = 'Quick Reply',
+}
+local browseAll = { label = 'Browse All', atlas = 'gamepad-radial-icon-collections-down', fallback = 134939 }
+
+local function getPageEntries(page)
+    if page == 'main' then return entries end
+    local pageEntries, count
+    if page == 'emotes' then
+        pageEntries, count = chat:GetComposerRingEmotes(SLICE_COUNT - 1)
+    else
+        local replies = chat:GetQuickReplies()
+        pageEntries, count = {}, #replies
+        local limit = count > SLICE_COUNT and SLICE_COUNT - 1 or count
+        for index = 1, limit do
+            local phrase = replies[index]
+            pageEntries[index] = { phrase = phrase, label = phrase:gsub('|', '||') }
+        end
+    end
+    if count > SLICE_COUNT then
+        pageEntries[SLICE_COUNT] = pageEntries[BOTTOM_SLICE]
+        pageEntries[BOTTOM_SLICE] = browseAll
+    end
+    return pageEntries
+end
 
 local function applyAtlas(texture, atlas, useAtlasSize)
     if not (C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)) then return false end
-    texture:SetAtlas(atlas, useAtlasSize)
+    -- Slice textures are reused for both atlas icons and cropped emote sheets.
+    texture:SetAtlas(atlas, useAtlasSize == true, nil, true)
     return true
 end
 
@@ -32,14 +62,17 @@ end
 
 function chat:IsComposerRingOpen()
     local ring = self.composerRing
-    return ring ~= nil and (ring:IsShown() or self:IsComposerTargetMenuOpen() or ring.returnPending ~= nil)
+    return ring ~= nil and (ring:IsShown() or self:IsComposerTargetMenuOpen())
 end
 
 function chat:LayoutComposerRing()
     local ring = self.composerRing
     if not ring then return end
-    ring:SetScale(math.min(1, UIParent:GetWidth() * 0.88 / WHEEL_SIZE,
-        UIParent:GetHeight() * 0.88 / WHEEL_SIZE))
+    local scale = math.min(1, UIParent:GetWidth() * 0.88 / WHEEL_SIZE,
+        UIParent:GetHeight() * 0.88 / WHEEL_SIZE)
+    ring:SetScale(scale)
+    -- Blizzard's GamepadRadial.xml offsets the frame right and its wheel up.
+    ring:SetPoint('CENTER', UIParent, 'CENTER', 312 / scale, 10 / scale)
 end
 
 function chat:BuildComposerRing()
@@ -48,7 +81,6 @@ function chat:BuildComposerRing()
 
     local ring = CreateFrame('Frame', 'CouchModeChatComposerRing', UIParent)
     ring:SetSize(WHEEL_SIZE, WHEEL_SIZE)
-    ring:SetPoint('CENTER', UIParent, 'CENTER')
     ring:SetFrameStrata('FULLSCREEN_DIALOG')
     ring:EnableMouse(true)
     ring:SetAttribute('nodeignore', true)
@@ -65,6 +97,29 @@ function chat:BuildComposerRing()
     ring.highlight:Hide()
     ring.title = ring:CreateFontString(nil, 'OVERLAY', 'GameFontNormalLarge')
     ring.title:SetPoint('CENTER')
+    local channel = CreateFrame('Button', nil, ring)
+    channel:SetPoint('TOP', ring.title, 'BOTTOM', 0, -2)
+    channel:SetSize(REPLY_PREVIEW_WIDTH, 32)
+    channel.icon = addon.Components.GamepadIcons.Create(channel, 'PADLSTICK', 32)
+    channel.icon:SetPoint('LEFT')
+    channel.label = channel:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightLarge')
+    channel.label:SetPoint('LEFT', channel.icon, 'RIGHT', 2, 0)
+    channel.label:SetPoint('RIGHT')
+    channel.label:SetJustifyH('LEFT')
+    channel.label:SetWordWrap(false)
+    channel:RegisterForClicks('LeftButtonUp')
+    channel:SetScript('OnClick', function() chat:ToggleComposerRingChannels() end)
+    channel:Hide()
+    ring.replyChannel = channel
+    local picker = self:BuildComposerChannelPicker(ring, 280)
+    picker:SetPoint('TOP', channel, 'BOTTOM', 0, -6)
+    ring.replyPreview = ring:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
+    ring.replyPreview:SetPoint('TOP', channel, 'BOTTOM', 0, -5)
+    ring.replyPreview:SetWidth(REPLY_PREVIEW_WIDTH)
+    ring.replyPreview:SetJustifyH('CENTER')
+    ring.replyPreview:SetWordWrap(true)
+    ring.replyPreview:SetNonSpaceWrap(true)
+    ring.replyPreview:Hide()
     ring.status = ring:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
     ring.status:SetPoint('BOTTOM', 0, 2)
     ring.status:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
@@ -92,12 +147,22 @@ function chat:BuildComposerRing()
         slice.label:SetPoint('TOPLEFT', 0, -44)
         slice.label:SetPoint('BOTTOMRIGHT')
         slice.label:SetJustifyH('CENTER')
+        slice.replyLabel = slice:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+        slice.replyLabel:SetPoint('TOPLEFT', 4, -5)
+        slice.replyLabel:SetPoint('BOTTOMRIGHT', -4, 5)
+        slice.replyLabel:SetJustifyH('CENTER')
+        slice.replyLabel:SetJustifyV('MIDDLE')
+        slice.replyLabel:SetWordWrap(true)
+        slice.replyLabel:SetNonSpaceWrap(true)
+        slice.replyLabel:SetMaxLines(2)
         slice:SetScript('OnEnter', function()
-            if type(ring.activation) ~= 'string' then chat:SelectComposerRingSlice(index) end
+            if not ring.channels:IsShown() and type(ring.activation) ~= 'string' then
+                chat:SelectComposerRingSlice(index)
+            end
         end)
         slice:RegisterForClicks('LeftButtonUp')
         slice:SetScript('OnClick', function()
-            if ring.activation then return end
+            if ring.activation or ring.channels:IsShown() then return end
             chat:SelectComposerRingSlice(index)
             chat:ActivateComposerRingSlice()
         end)
@@ -108,6 +173,7 @@ function chat:BuildComposerRing()
     self:BuildComposerTargetMenu(ring)
     ring:SetScript('OnHide', function()
         ring.activation, ring.aimStick = nil, nil
+        ring.channels:Hide()
         if not ring.targetMenu then ring:UnregisterEvent('PLAYER_TARGET_CHANGED') end
         if not ring.skipDrain then chat:DrainComposerInput() end
     end)
@@ -119,6 +185,26 @@ function chat:BuildComposerRing()
     return true
 end
 
+function chat:RefreshComposerRingDestination()
+    local channel = self.composerRing.replyChannel
+    local draft = self:GetComposerDraft()
+    channel.label:SetText(Input:GetDestinationLabel(false, draft))
+    channel.label:SetTextColor(Input:GetDestinationColor(draft))
+    local width = channel.icon:GetWidth() + 2 + channel.label:GetUnboundedStringWidth()
+    channel:SetWidth(math.min(REPLY_PREVIEW_WIDTH, width))
+end
+
+function chat:ToggleComposerRingChannels()
+    local ring = self.composerRing
+    if ring.page ~= 'replies' or ring.activation then return end
+    if ring.channels:IsShown() then ring.channels:Hide(); return end
+    self:SetComposerSelectorKind('channel', ring)
+    ring.aimStick = nil
+    ring.leftReady, ring.rightReady = false, false
+    self:SeedComposerHeldInput(ring)
+    ring.channels:Show()
+end
+
 function chat:SelectComposerRingSlice(index)
     local ring = self.composerRing
     local slice = ring.slices[index]
@@ -126,6 +212,15 @@ function chat:SelectComposerRingSlice(index)
     if not ring.hasHighlight and ring.selected then ring.slices[ring.selected]:UnlockHighlight() end
     ring.selected = index
     ring.highlight:SetShown(slice ~= nil and ring.hasHighlight)
+    local entry = index and ring.pageEntries[index]
+    local showPreview = entry ~= nil and entry.phrase ~= nil and slice.replyLabel:IsTruncated()
+    ring.replyPreview:SetShown(showPreview)
+    if showPreview and ring.replyPreview:GetText() ~= entry.label then
+        ring.replyPreview:SetTextScale(1)
+        ring.replyPreview:SetText(entry.label)
+        local height = ring.replyPreview:GetStringHeight()
+        if height > REPLY_PREVIEW_HEIGHT then ring.replyPreview:SetTextScale(REPLY_PREVIEW_HEIGHT / height) end
+    end
     if not slice then return end
     if ring.hasHighlight then
         ring.highlight:ClearAllPoints()
@@ -139,35 +234,39 @@ end
 
 function chat:RefreshComposerRingSlices()
     local ring = self.composerRing
-    local isEmotePage = ring.page == 'emotes'
-    local pageEntries = isEmotePage and self:GetComposerRingEmotes() or entries
+    local isMainPage = ring.page == 'main'
+    local pageEntries = getPageEntries(ring.page)
     local loot = addon.LootRolls
-    local lootAvailable = not isEmotePage and loot and loot:CanOpenFromRing()
+    local lootAvailable = isMainPage and loot and loot:CanOpenFromRing()
     local pendingLoot = lootAvailable and loot:GetPendingCount() or 0
-    ring.emotes = isEmotePage and pageEntries or nil
+    ring.pageEntries = pageEntries
     for index, slice in ipairs(ring.slices) do
         local entry = pageEntries[index]
-        local isLootSlice = not isEmotePage and index == LOOT_SLICE
+        if isMainPage and index == HISTORY_SLICE and not db().enabled then entry = nil end
+        local isLootSlice = isMainPage and index == LOOT_SLICE
         local enabled = entry ~= nil
         if isLootSlice then
             enabled = lootAvailable == true
-        elseif not isEmotePage and index == 1 then
+        elseif isMainPage and index == 1 then
             enabled = self:CanOpenComposerTargetMenu()
         end
         slice:SetShown(entry ~= nil)
         slice:SetEnabled(enabled)
         slice.unavailable:SetShown(entry ~= nil and not enabled)
         if entry then
+            local isReply = entry.phrase ~= nil
+            slice.replyLabel:SetShown(isReply)
+            slice.label:SetShown(not isReply)
+            slice.icon:SetShown(not isReply)
             local label = isLootSlice and pendingLoot > 0 and ('%s (%d)'):format(entry.label, pendingLoot) or entry.label
-            slice.label:SetText(label)
-            slice.label:SetTextColor((enabled and NORMAL_FONT_COLOR or DISABLED_FONT_COLOR):GetRGB())
-            if isEmotePage then
+            local fontString = isReply and slice.replyLabel or slice.label
+            fontString:SetText(label)
+            fontString:SetTextColor((enabled and NORMAL_FONT_COLOR or DISABLED_FONT_COLOR):GetRGB())
+            if entry.token then
                 self:SetComposerEmoteIcon(slice.icon, entry.index)
-            else
-                if not applyAtlas(slice.icon, entry.atlas) then
-                    slice.icon:SetTexture(entry.fallback)
-                    slice.icon:SetTexCoord(0, 1, 0, 1)
-                end
+            elseif not isReply and not applyAtlas(slice.icon, entry.atlas) then
+                slice.icon:SetTexture(entry.fallback)
+                slice.icon:SetTexCoord(0, 1, 0, 1)
             end
             slice.icon:SetDesaturated(not enabled)
         end
@@ -182,13 +281,19 @@ function chat:SetComposerRingPage(page, selected)
     ring.held = {}
     ring.leftReady, ring.rightReady = false, false
     self:SeedComposerHeldInput(ring)
-    ring.title:SetText(page == 'emotes' and 'Emotes' or '')
+    local isReplies = page == 'replies'
+    ring.title:SetText(submenuTitles[page] or '')
+    ring.title:ClearAllPoints()
+    ring.title:SetPoint('CENTER', 0, isReplies and 16 or 0)
+    ring.channels:Hide()
+    ring.replyChannel:SetShown(isReplies)
+    if isReplies then self:RefreshComposerRingDestination() end
     ring.status:SetText('')
     self:RefreshComposerRingSlices()
     self:SelectComposerRingSlice(selected)
 end
 
-function chat:OpenComposerRing(page, selected)
+function chat:OpenComposerRing(selected)
     if not db().enabled or not self.panel then return false end
     if not self:BuildComposerRing() then
         print('CouchMode: the chat composer will be available after combat ends.')
@@ -202,8 +307,7 @@ function chat:OpenComposerRing(page, selected)
     end
     local ring = self.composerRing
     self.composer.drain:Hide()
-    ring.returnPending = nil
-    self:SetComposerRingPage(page or 'main', selected or (page == 'main' and ring.mainSelection))
+    self:SetComposerRingPage('main', selected)
     addon.Utils.RegisterEventIfValid(ring, 'PLAYER_TARGET_CHANGED')
     ring:Show()
     ring.capture:Show()
@@ -214,7 +318,6 @@ end
 function chat:CloseComposerRing(skipDrain)
     local ring = self.composerRing
     if not ring then return end
-    ring.returnPending = nil
     if self:IsComposerTargetMenuOpen() then self:CloseComposerTargetMenu() end
     if ring:IsShown() then
         ring.skipDrain = skipDrain
@@ -228,18 +331,27 @@ function chat:ActivateComposerRingSlice()
     local index = ring.selected
     local slice = ring.slices[index]
     if not slice or not slice:IsEnabled() then return end
-    if ring.page == 'emotes' then
-        local success, errorText = self:PerformComposerEmoteToken(ring.emotes[index].token)
-        if success then self:CloseComposerRing() elseif errorText then ring.status:SetText(errorText) end
+    if submenuTitles[ring.page] then
+        local entry = ring.pageEntries[index]
+        if entry == browseAll then
+            self:OpenComposer(ring.page)
+        elseif entry.phrase then
+            self:SendComposerReply(entry.phrase)
+        else
+            local success, errorText = self:PerformComposerEmoteToken(entry.token)
+            if success then self:CloseComposerRing() elseif errorText then ring.status:SetText(errorText) end
+        end
         return
     end
-    ring.mainSelection = index
     if index == LOOT_SLICE then
         local loot = addon.LootRolls
         if loot and loot:CanOpenFromRing() then loot:OpenPanel() end
+    elseif index == HISTORY_SLICE then self:OpenHistoryMode()
     elseif index == 1 then self:OpenComposerTargetMenu()
-    elseif index == 3 then self:OpenComposer(TAB.KEYBOARD, 'main')
-    elseif index == 5 then self:OpenComposer(TAB.SHORTCUTS, 'main')
+    elseif index == 3 then self:OpenComposer('keyboard')
+    elseif index == 5 then
+        if #self:GetQuickReplies() == 0 then self:OpenComposer('replies')
+        else self:SetComposerRingPage('replies') end
     else self:SetComposerRingPage('emotes') end
 end
 
@@ -282,6 +394,14 @@ function chat:ComposerRingButton(key, down)
     end
     if ring.held[key] then return end
     ring.held[key] = true
+    if key == 'PAD2' then self:CloseComposerRing(); return end
+    if ring.channels:IsShown() then
+        if key == 'PAD1' then self:ChooseComposerChannel(ring)
+        elseif key == 'PADLSTICK' then ring.channels:Hide()
+        elseif key == 'PADDUP' then self:MoveComposerChannelSelection(ring, -1)
+        elseif key == 'PADDDOWN' then self:MoveComposerChannelSelection(ring, 1) end
+        return
+    end
     if key == 'PAD1' and ring.page ~= 'main' and not ring.activation and ring.selected then
         self:ActivateComposerRingSlice()
         return
@@ -289,11 +409,10 @@ function chat:ComposerRingButton(key, down)
     local button = self:ComposerToggleInput(key, ring.held)
     if button then self:BeginComposerRingHold(button); return end
 
-    if key == 'PAD2' then
-        if ring.page == 'emotes' then self:SetComposerRingPage('main', ring.mainSelection)
-        else self:CloseComposerRing() end
-    elseif key == 'PAD3' and ring.page == 'emotes' then
-        self:OpenComposer(TAB.EMOTES, 'emotes')
+    if key == 'PAD3' and submenuTitles[ring.page] then
+        self:OpenComposer(ring.page)
+    elseif key == 'PADLSTICK' and ring.page == 'replies' then
+        self:ToggleComposerRingChannels()
     elseif ring.activation and directions[key] then
         local x, y = 0, 0
         for direction, vector in pairs(directions) do
@@ -310,15 +429,23 @@ function chat:ComposerRingStick(stick, x, y)
     if stick ~= 'Left' and stick ~= 'Right' then return end
     local ring = self.composerRing
     local readyKey = stick == 'Left' and 'leftReady' or 'rightReady'
-    local submenuAim = ring.page ~= 'main' and stick == 'Right'
     local distanceSq = x * x + y * y
+    if ring.channels:IsShown() then
+        if distanceSq < 0.09 then
+            ring[readyKey] = true
+        elseif ring[readyKey] and math.abs(y) > 0.5 and math.abs(y) > math.abs(x) then
+            ring[readyKey] = false
+            self:MoveComposerChannelSelection(ring, y > 0 and -1 or 1)
+        end
+        return
+    end
     if distanceSq < 0.09 then
         ring[readyKey] = true
         if ring.aimStick == stick then
             ring.aimStick = nil
             if ring.activation then self:SelectComposerRingSlice(nil) end
         end
-    elseif (ring.activation or submenuAim) and ring[readyKey] and distanceSq > 0.25 then
+    elseif (ring.activation or ring.page ~= 'main') and ring[readyKey] and distanceSq > 0.25 then
         ring.aimStick = stick
         self:SelectComposerRingSlice(sliceIndex(x, y))
     end

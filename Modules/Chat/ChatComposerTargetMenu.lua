@@ -55,7 +55,7 @@ function chat:BuildComposerTargetMenu(ring)
         end
     end
 
-    EventRegistry:RegisterCallback('MenuProxy.OnClose', function(_, menu, reason)
+    EventRegistry:RegisterCallback('MenuProxy.OnClose', function(_, menu)
         if menu ~= ring.targetMenu then return end
         ring.targetMenu = nil
         anchor:Hide()
@@ -72,15 +72,6 @@ function chat:BuildComposerTargetMenu(ring)
             return
         end
         ring:UnregisterEvent('PLAYER_TARGET_CHANGED')
-        -- SmartNavigation closes the root with an unspecified reason.
-        -- Actions and outside clicks usually close the whole menu stack.
-        if reason ~= (MenuCloseReason and MenuCloseReason.Unspecified) then return end
-        ring.returnPending = menu
-        C_Timer.After(0, function()
-            if ring.returnPending ~= menu then return end
-            ring.returnPending = nil
-            chat:OpenComposerRing('main', 1)
-        end)
     end, ring)
 end
 
@@ -107,7 +98,7 @@ function chat:OpenComposerTargetMenu()
     end
 
     self:CloseComposerTargetMenu()
-    self:OpenComposerRing('main', 1)
+    self:OpenComposerRing(1)
     ring.status:SetText('Unable to open the target menu.')
     if not ok then geterrorhandler()(err) end
 end
