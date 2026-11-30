@@ -1,5 +1,6 @@
 local _, addon = ...
 local loot = addon.LootRolls
+local URGENT_SECONDS = 30
 
 local function hideDesktopRolls()
     local container = _G.GroupLootContainer
@@ -60,14 +61,27 @@ function loot:BuildBadge()
     icon:SetPoint('LEFT', 4, 0)
     icon:SetTexture(self.badgeIcon)
     frame.icon = icon
-    local pulse = icon:CreateAnimationGroup()
+
+    local glow = frame:CreateTexture(nil, 'BACKGROUND')
+    local glowAtlas = 'LootBanner-IconGlow'
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(glowAtlas) then
+        glow:SetAtlas(glowAtlas)
+    else
+        glow:SetTexture('Interface\\QuestFrame\\SkillUp-Glow')
+    end
+    glow:SetSize(48, 48)
+    glow:SetPoint('CENTER', icon, 'CENTER')
+    glow:SetBlendMode('ADD')
+    glow:Hide()
+    frame.glow = glow
+
+    local pulse = glow:CreateAnimationGroup()
     pulse:SetLooping('BOUNCE')
-    local scale = pulse:CreateAnimation('Scale')
-    scale:SetScaleFrom(1, 1)
-    scale:SetScaleTo(1.18, 1.18)
-    scale:SetOrigin('CENTER', 0, 0)
-    scale:SetDuration(0.55)
-    scale:SetSmoothing('IN_OUT')
+    local fade = pulse:CreateAnimation('Alpha')
+    fade:SetFromAlpha(0.18)
+    fade:SetToAlpha(0.95)
+    fade:SetDuration(0.55)
+    fade:SetSmoothing('IN_OUT')
     frame.pulse = pulse
     local text = frame:CreateFontString(nil, 'OVERLAY', 'GameFontNormalLarge')
     text:SetPoint('LEFT', icon, 'RIGHT', 5, 0)
@@ -99,13 +113,20 @@ function loot:RefreshBadge()
     local livePending = #pending
     frame.preview = self.preview ~= nil and livePending == 0 and #waiting == 0
     if frame.preview then pending, waiting = self:GetActiveRows(self.preview.rolls) end
-    local urgent = pending[1] and self:GetRemaining(pending[1]) <= 15
     local hasPending = #pending > 0
+    local seconds = hasPending and self:GetRemaining(pending[1])
+    local urgent = hasPending and seconds < URGENT_SECONDS
     local count = hasPending and #pending or #waiting
     frame:SetShown(count > 0 or self.layoutEditing == true)
     frame.icon:SetDesaturated(not hasPending and not self.layoutEditing)
     frame.text:SetText(count == 0 and self.layoutEditing and 1 or count)
+    frame.glow:SetShown(hasPending)
     if hasPending then
+        if urgent then
+            frame.glow:SetVertexColor(1, 0.14, 0.11)
+        else
+            frame.glow:SetVertexColor(1, 0.82, 0.16)
+        end
         if not frame.pulse:IsPlaying() then frame.pulse:Play() end
     elseif frame.pulse:IsPlaying() then
         frame.pulse:Stop()
@@ -118,7 +139,7 @@ function loot:RefreshBadge()
         frame.text:SetTextColor(0.64, 0.71, 0.79)
     end
     if hasPending then
-        frame.tooltip = ('%d to roll · %ds left on the next item'):format(count, math.ceil(self:GetRemaining(pending[1])))
+        frame.tooltip = ('%d to roll · %ds left on the next item'):format(count, math.ceil(seconds))
     else
         frame.tooltip = ('%d waiting for results'):format(count)
     end
