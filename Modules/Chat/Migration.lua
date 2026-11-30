@@ -17,7 +17,7 @@ addon = addon or (LibStub and LibStub('AceAddon-3.0'):GetAddon(addonName))
 
 local M = {}
 
-M.CURRENT_VERSION = 8
+M.CURRENT_VERSION = 9
 local DEFAULT_CHAT_HEIGHT = 260
 local DEFAULT_HISTORY_HEIGHT = 400
 
@@ -139,6 +139,21 @@ local function updateShortcutPhrases(profile)
     if not hasNoProblem then replies[#replies + 1] = 'No problem.' end
 end
 
+-- v8 -> v9: append the new defaults to existing nonempty lists.
+local function addShortcutPhrases(profile)
+    local replies = profile.chat and profile.chat.quickReplies
+    if type(replies) ~= 'table' or #replies == 0 then return end
+    local existing = {}
+    for _, text in ipairs(replies) do
+        if type(text) == 'string' then
+            existing[text:lower():match('^%s*(.-)%s*$')] = true
+        end
+    end
+    for _, text in ipairs({ 'Okay', 'Wait', 'Waiting on Mana', 'Invite?', 'Congrats!' }) do
+        if not existing[text:lower()] then replies[#replies + 1] = text end
+    end
+end
+
 --- Runs the migration against an AceDB instance. Safe to call repeatedly.
 ---@param db table  AceDB instance (must expose `.profile`)
 ---@return boolean migrated  whether any change was applied
@@ -189,6 +204,10 @@ function M.Run(db)
 
     if version < 8 then
         updateShortcutPhrases(profile)
+    end
+
+    if version < 9 then
+        addShortcutPhrases(profile)
     end
 
     profile.schemaVersion = M.CURRENT_VERSION

@@ -9,6 +9,7 @@ local defaults = {
     'Hello!', 'Thanks!', "You're welcome!", 'Yes', 'No', 'Sorry!',
     'One moment, please.', 'Ready!', 'Be right back.', 'No problem.', 'Goodbye!',
     'Good Job!', "I'm using a controller, so typing is slow.",
+    'Okay', 'Wait', 'Waiting on Mana', 'Invite?', 'Congrats!',
 }
 local validatedReplies
 local REPLY_COLUMNS, REPLIES_PER_PAGE = 3, 9
