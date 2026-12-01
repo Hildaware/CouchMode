@@ -375,10 +375,15 @@ function chat:EndComposerRingHold()
     elseif ring.page == 'main' then self:CloseComposerRing() end
 end
 
-function chat:ComposerBindingChanged(down)
+function chat:ComposerBindingChanged(down, button)
     if not down then self:EndComposerRingHold(); return end
+    local qol = addon.QualityOfLife
+    if qol and qol:IsQuickThanksShown() then
+        qol:SendQuickThanks()
+        return
+    end
     local ring = self.composerRing
-    if ring and ring:IsShown() then self:BeginComposerRingHold(); return end
+    if ring and ring:IsShown() then self:BeginComposerRingHold(button); return end
     if self:IsComposerOpen() or self:IsComposerRingOpen() then self:CloseComposer(); return end
     if self:OpenComposerRing() then self:BeginComposerRingHold() end
 end
@@ -407,7 +412,7 @@ function chat:ComposerRingButton(key, down)
         return
     end
     local button = self:ComposerToggleInput(key, ring.held)
-    if button then self:BeginComposerRingHold(button); return end
+    if button then self:ComposerBindingChanged(true, button); return end
 
     if key == 'PAD3' and submenuTitles[ring.page] then
         self:OpenComposer(ring.page)

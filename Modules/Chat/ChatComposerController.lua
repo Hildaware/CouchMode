@@ -186,7 +186,11 @@ function chat:ComposerGamepadButton(key, down)
     if frame.held[key] then return end
     frame.held[key] = true
     local toggle, modifier = self:ComposerToggleInput(key, frame.held)
-    if toggle then self:CloseComposer(); return end
+    if toggle then
+        frame.pendingComposerSend = nil
+        self:ComposerBindingChanged(true, toggle)
+        return
+    end
     if key == 'PADRTRIGGER' and modifier and self.composerView ~= 'emotes'
         and not frame.channels:IsShown() then
         -- R2 alone still sends on release, while R2+Start can close safely.

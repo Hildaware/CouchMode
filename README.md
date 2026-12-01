@@ -136,7 +136,7 @@ Choose which categories to display, adjust how long they stay visible, and filte
 
 **Available on WoW: Forever.**
 
-When someone outside your group gives you a qualifying long-lasting buff, a brief prompt lets you say “Thanks!” with a click or the **CouchMode → Quick Thanks** binding.
+When someone outside your group gives you a qualifying long-lasting buff, a brief prompt lets you thank them with a click or the **CouchMode → Chat Composer** binding. The same binding opens the shortcut ring when there’s no active prompt.
 
 A simple way to acknowledge a helping hand while continuing your adventure.
 

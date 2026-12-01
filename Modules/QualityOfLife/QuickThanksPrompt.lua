@@ -5,7 +5,8 @@ local qol = addon.QualityOfLife
 local Icons = addon.Components.GamepadIcons
 local EditMode = addon.EditMode
 local function db() return addon.db.profile.qualityOfLife.quickThanks end
-local BINDING = 'COUCHMODE_QUICK_THANKS'
+local COMPOSER_BINDING = 'COUCHMODE_CHAT_COMPOSER'
+local THANKS_BINDING = 'COUCHMODE_QUICK_THANKS'
 local PROMPT_DURATION = 5
 local HEIGHT, TEXT_LEFT, PADDING, KEY_GAP = 68, 60, 12, 14
 local FADE_IN, FADE_OUT, CONFIRM_DURATION = 0.12, 0.2, 0.65
@@ -132,7 +133,8 @@ function qol:RefreshQuickThanksBinding()
     -- Confirmation keeps the existing card width so it does not jump on send.
     if active.sent then return end
 
-    local first, second = GetBindingKey(BINDING)
+    local first, second = GetBindingKey(COMPOSER_BINDING)
+    if not first then first, second = GetBindingKey(THANKS_BINDING) end
     local binding = first
     if second and second:find('PAD', 1, true) then binding = second end
     frame.binding:SetFont(font, 13)

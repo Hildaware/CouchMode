@@ -328,6 +328,7 @@ end
 function qol:IsQuickThanksShown()
     local active = self.quickThanksActive
     return self:IsQuickThanksEnabled() and not self.quickThanksEditing and active ~= nil
+        and not active.sent and not active.submitting
         and self.quickThanksPrompt ~= nil and self.quickThanksPrompt:IsVisible()
         and GetTime() < active.expires
 end
