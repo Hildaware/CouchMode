@@ -164,8 +164,8 @@ function nameplates.buildNameFrame(f, overlay)
     f.musicIcon:Hide()
 end
 
-local function isInstancedEnemyPlayer(unit)
-    return UnitIsPlayer(unit) and UnitCanAttack("player", unit) and nameplates.isInInstance()
+local function isInstancedPlayer(unit)
+    return UnitIsPlayer(unit) and nameplates.isInInstance()
 end
 
 local function setNameText(fontString, text)
@@ -195,8 +195,8 @@ function nameplates.applyName(f, unit, plateType)
         return
     end
 
-    -- Render names directly when the client protects them or the unit is a PvP opponent.
-    if isSecret(nameStr) or isInstancedEnemyPlayer(unit) then
+    -- A display name can be usable even when title and identity lookups are restricted.
+    if isSecret(nameStr) or isInstancedPlayer(unit) then
         local color = UnitIsPlayer(unit) and nameplates.getPlayerClassColor(unit)
         if color then
             f.name:SetVertexColor(color.r, color.g, color.b)
@@ -269,12 +269,12 @@ local function getSubtitle(unitToken)
 end
 
 function nameplates.applyMusicIcon(f, unit)
-    f.musicIcon:SetShown(not isInstancedEnemyPlayer(unit) and addon.TRPUtils.isPlayingMusic(unit))
+    f.musicIcon:SetShown(not isInstancedPlayer(unit) and addon.TRPUtils.isPlayingMusic(unit))
 end
 
 function nameplates.applyGuild(f, unitToken)
     local showName = nameplates.shouldShowName(unitToken)
-    if not showName or isInstancedEnemyPlayer(unitToken) then
+    if not showName or isInstancedPlayer(unitToken) then
         f.guild:Hide()
         return
     end

@@ -11,6 +11,7 @@ local isSecret = addon.Utils.IsSecretValue
 --#region ── Plate constants ──────────────────────────────────────────────────
 
 local DIMMED_SCALE = 0.6
+local FRIENDLY_NAME_ONLY_CVAR = "nameplateShowOnlyNameForFriendlyPlayerUnits"
 
 local THREAT_COLOR_WARNING = { 0.9, 0.15, 0.15 }
 local THREAT_COLOR_TRANSITION = { 1.0, 0.65, 0.2 }
@@ -25,18 +26,17 @@ local playerUsesComboPoints = PLAYER_CLASS == "DRUID" or PLAYER_CLASS == "ROGUE"
 local active = nameplates.active
 local pendingAdds = {}
 local targetRefreshTimer
-local inBattleground = false
 local friendlyCVars = {
     "nameplateShowFriendlyPlayers",
     "nameplateShowFriendlyNPCs",
     "UnitNameFriendlyPlayerName",
 }
-local battlegroundCVars = {
-    "nameplateShowOnlyNameForFriendlyPlayerUnits",
+local friendlyStyleCVars = {
+    FRIENDLY_NAME_ONLY_CVAR,
     "nameplateUseClassColorForFriendlyPlayerUnitNames",
 }
 local savedFriendlyCVars
-local savedBattlegroundCVars
+local savedFriendlyStyleCVars
 local visibilityEvents = {
     "UNIT_FLAGS",
     "UNIT_PHASE",
@@ -91,10 +91,6 @@ local function getLayoutType(unit)
     return PlateType.NameOnly
 end
 
-local function isBattlegroundFriendlyPlayer(unit)
-    return inBattleground and UnitIsPlayer(unit) and UnitIsFriend("player", unit)
-end
-
 --#endregion
 
 --#region ── Per-frame updates ────────────────────────────────────────────────
@@ -129,12 +125,14 @@ end
 
 local function updateMark(f, unit)
     local index = GetRaidTargetIndex(unit)
-    if not isSecret(index) and index then
+    -- Blizzard's sprite-sheet setter accepts a secret marker index for display.
+    local shown = type(index) == "number"
+    local changed = f.mark:IsShown() ~= shown
+    if shown then
         SetRaidTargetIconTexture(f.mark, index)
-        f.mark:Show()
-    else
-        f.mark:Hide()
     end
+    f.mark:SetShown(shown)
+    return changed
 end
 
 local function updateRoleIcon(f, unit)
@@ -303,6 +301,24 @@ local function applyPlateVisibility(f, unitToken)
     return true
 end
 
+local function layoutPlateIcons(f)
+    local full = f.plateType == nameplates.PlateType.Full
+    local overhead = not full and f.mark:IsShown() and f.mark or f.name
+    f.roleIcon:ClearAllPoints()
+    f.roleIcon:SetPoint("BOTTOM", overhead, "TOP", 0, 6)
+    f.musicIcon:ClearAllPoints()
+    f.musicIcon:SetPoint("BOTTOM", overhead, "TOP", 0, 4)
+
+    if f.auras then
+        local auraAnchor = full and f.bar or overhead
+        local ccAnchor = full and f.bar or f.name
+        f.auras:ClearAllPoints()
+        f.auras:SetPoint("BOTTOM", auraAnchor, "TOP", 0, 12)
+        f.cc:ClearAllPoints()
+        f.cc:SetPoint("LEFT", ccAnchor, "RIGHT", 4, 0)
+    end
+end
+
 local function refreshBar(f, unitToken)
     local PlateType = nameplates.PlateType
     local plateType = getLayoutType(unitToken)
@@ -344,23 +360,12 @@ local function refreshBar(f, unitToken)
         end
         updateRoleIcon(f, unitToken)
     end
-    if f.auras then
-        f.auras:ClearAllPoints()
-        f.cc:ClearAllPoints()
-        if plateType == PlateType.Full then
-            f.auras:SetPoint("BOTTOM", f.bar, "TOP", 0, 12)
-            f.cc:SetPoint("LEFT", f.bar, "RIGHT", 4, 0)
-        else
-            f.auras:SetPoint("BOTTOM", f.name, "TOP", 0, 12)
-            f.cc:SetPoint("LEFT", f.name, "RIGHT", 4, 0)
-        end
-    end
+    layoutPlateIcons(f)
 end
 
 local function refreshPlate(f, unitToken)
     local np = f:GetParent()
-    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden()
-        or isBattlegroundFriendlyPlayer(unitToken) then
+    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then
         hidePlate(unitToken)
         return false
     end
@@ -387,8 +392,7 @@ end
 local function showPlate(unitToken, np)
     -- The native driver acquires UnitFrame during NAME_PLATE_UNIT_ADDED.
     -- Our event handler can run before that setup has finished.
-    if np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden()
-        or isBattlegroundFriendlyPlayer(unitToken) then return false end
+    if np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then return false end
 
     local f = active[unitToken]
     if not f then
@@ -490,27 +494,29 @@ local function restoreCVars(values)
 end
 
 local function restoreFriendlyVisibility()
-    restoreCVars(savedBattlegroundCVars)
+    restoreCVars(savedFriendlyStyleCVars)
     restoreCVars(savedFriendlyCVars)
-    savedBattlegroundCVars = nil
+    savedFriendlyStyleCVars = nil
     savedFriendlyCVars = nil
 end
 
 local function applyFriendlyVisibility()
     local inInstance, instanceType = IsInInstance()
-    inBattleground = inInstance and instanceType == "pvp"
-    if inBattleground then
-        savedBattlegroundCVars = savedBattlegroundCVars or saveCVars(battlegroundCVars)
-        for name in pairs(savedBattlegroundCVars) do SetCVar(name, 1) end
-    elseif savedBattlegroundCVars then
-        restoreCVars(savedBattlegroundCVars)
-        savedBattlegroundCVars = nil
+    -- Accessible plates use our layout. This setting covers friendly plates we cannot replace.
+    local useNameOnlyFallback = inInstance and (instanceType == "pvp" or instanceType == "party")
+    if useNameOnlyFallback then
+        savedFriendlyStyleCVars = savedFriendlyStyleCVars or saveCVars(friendlyStyleCVars)
+        for name in pairs(savedFriendlyStyleCVars) do SetCVar(name, 1) end
+    elseif savedFriendlyStyleCVars then
+        restoreCVars(savedFriendlyStyleCVars)
+        savedFriendlyStyleCVars = nil
     end
 
     local instanced = nameplates.isInInstance()
-    SetCVar("nameplateShowFriendlyPlayers", (not instanced or inBattleground) and 1 or 0)
+    local showNativeNames = useNameOnlyFallback and GetCVar(FRIENDLY_NAME_ONLY_CVAR) == "1"
+    SetCVar("nameplateShowFriendlyPlayers", (not instanced or showNativeNames) and 1 or 0)
     SetCVar("nameplateShowFriendlyNPCs", instanced and 0 or 1)
-    local nativeFriends = inBattleground and GetCVar("nameplateShowFriendlyPlayers") == "1"
+    local nativeFriends = showNativeNames and GetCVar("nameplateShowFriendlyPlayers") == "1"
     SetCVar("UnitNameFriendlyPlayerName", (instanced and not nativeFriends) and 1 or 0)
 end
 
@@ -615,12 +621,9 @@ function nameplates:OnEnable()
 end
 
 function nameplates:OnEnteringWorld()
-    local wasInBattleground = inBattleground
     applyFriendlyVisibility()
-    if wasInBattleground ~= inBattleground then
-        refreshAll()
-        attachVisiblePlates()
-    end
+    refreshAll()
+    attachVisiblePlates()
 end
 
 function nameplates:OnUnitAdded(_, unitToken)
@@ -687,7 +690,9 @@ end
 
 function nameplates:OnRaidTargetUpdate()
     for unitToken, f in pairs(active) do
-        updateMark(f, unitToken)
+        if updateMark(f, unitToken) and f.plateType == nameplates.PlateType.NameOnly then
+            layoutPlateIcons(f)
+        end
     end
 end
 
@@ -861,7 +866,6 @@ function nameplates:OnDisable()
     end
     wipe(active)
     restoreFriendlyVisibility()
-    inBattleground = false
     nameplates.wipeQuestCache()
 end
 
