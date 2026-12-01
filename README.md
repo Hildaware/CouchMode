@@ -97,7 +97,7 @@ With CouchMode Chat enabled, choose **Chat History** in the lower-left slice to 
 
 Quick Replies and Emotes open their own rings. Aim with either stick and press Select to send a reply or perform an emote. Quick Replies send to the channel shown in the center and clear any draft. Click the left stick or the channel name to choose another channel. The rings show up to eight items, or seven plus **Browse All** at the bottom when there are more. Press X to jump straight to the full picker. Press Close to return to gameplay from any ring or picker. Quick Replies follow the order in settings, with longer phrases shown in full when highlighted. Recently used emotes move to the front of their ring.
 
-In **Target Menu**, choose the marker entry outside combat. Use D-pad up and down to pick a marker, then press Select or click the marker to apply it.
+**Target Menu** opens ConsolePort’s target options when its Menus module is available outside combat. The Blizzard target menu serves as the fallback. In the Blizzard menu, choose the marker entry outside combat, use D-pad up and down to pick a marker, then press Select or click it to apply it.
 
 ![keyboard](https://media.forgecdn.net/attachments/2225/434/chat-composer-annotated-png.png)
 

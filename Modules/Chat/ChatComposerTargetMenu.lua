@@ -5,10 +5,35 @@ local targetMenuKinds = {
     'RAID_PLAYER', 'PARTY', 'PLAYER', 'ENEMY_PLAYER', 'TARGET',
 }
 
+local function hasBlizzardTargetMenu()
+    return not not (TargetFrame_OpenMenu and Menu and Menu.GetManager and EventRegistry)
+end
+
+local function getConsolePortData()
+    local consolePort = _G.ConsolePort
+    if not InCombatLockdown() and consolePort and type(consolePort.GetData) == 'function' then
+        return consolePort:GetData()
+    end
+end
+
+local function openConsolePortTargetMenu(data)
+    local controller = data.UnitMenuSecure
+    local modules = data.Modules
+    if not controller and modules and type(modules.Demand) == 'function' then
+        controller = modules:Demand('UnitMenuSecure')
+    end
+    local menu = data.UnitMenu
+    if not (controller and type(controller.SetUnit) == 'function' and menu) then return false end
+
+    -- ConsolePort's target binding uses the same controller and gives its menu gamepad focus.
+    controller:SetUnit('target')
+    return menu:IsShown()
+end
+
 function chat:CanOpenComposerTargetMenu()
-    if not (TargetFrame_OpenMenu and Menu and Menu.GetManager and EventRegistry) then return false end
     local exists = UnitExists('target')
-    return not addon.Utils.IsSecretValue(exists) and exists
+    if addon.Utils.IsSecretValue(exists) or not exists then return false end
+    return hasBlizzardTargetMenu() or getConsolePortData() ~= nil
 end
 
 function chat:IsComposerTargetMenuOpen()
@@ -78,29 +103,40 @@ end
 function chat:OpenComposerTargetMenu()
     if not self:CanOpenComposerTargetMenu() then return end
     local ring = self.composerRing
-    local anchor = ring.targetAnchor
     self:CloseComposerRing(true)
-    anchor:Show()
-
-    -- Use the native target frame's menu selection and context without
-    -- clicking the hidden target frame or borrowing its position.
-    local ok, err = pcall(TargetFrame_OpenMenu, anchor)
-    local menu = Menu.GetManager():GetOpenMenu()
-    if menu and menu:GetOwnerRegion() == anchor then
-        ring.targetMenu = menu
+    local data = getConsolePortData()
+    if data then
+        local ok, opened = pcall(openConsolePortTargetMenu, data)
+        if ok and opened then
+            self:DrainComposerInput()
+            return
+        end
     end
-    if ok and ring.targetMenu then
-        addon.Utils.RegisterEventIfValid(ring, 'PLAYER_TARGET_CHANGED')
-        -- A release-to-select gesture can leave the stick tilted. Let the
-        -- native menu start receiving controller input after it centers.
-        self:DrainComposerInput()
-        return
+
+    local err
+    if hasBlizzardTargetMenu() then
+        local anchor = ring.targetAnchor
+        anchor:Show()
+        -- Use the target frame's context without clicking or borrowing its position.
+        local ok
+        ok, err = pcall(TargetFrame_OpenMenu, anchor)
+        local menu = Menu.GetManager():GetOpenMenu()
+        if menu and menu:GetOwnerRegion() == anchor then
+            ring.targetMenu = menu
+        end
+        if ok and ring.targetMenu then
+            addon.Utils.RegisterEventIfValid(ring, 'PLAYER_TARGET_CHANGED')
+            -- Wait for the ring's selection stick to center before handing over input.
+            self:DrainComposerInput()
+            return
+        end
+        if ok then err = nil end
     end
 
     self:CloseComposerTargetMenu()
     self:OpenComposerRing(1)
     ring.status:SetText('Unable to open the target menu.')
-    if not ok then geterrorhandler()(err) end
+    if err then geterrorhandler()(err) end
 end
 
 function chat:CloseComposerTargetMenu()
