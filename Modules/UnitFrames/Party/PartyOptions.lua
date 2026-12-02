@@ -9,7 +9,6 @@ function party:GetDefaults()
     return {
         party = {
             enabled = true,
-            showWhileSolo = false,
             smoothBars = true,
             width = 430,
             scale = 1,
@@ -23,7 +22,7 @@ function party:GetOptions()
         name = 'Party', type = 'group', order = 10,
         args = {
             description = {
-                name = 'Portrait, health, power, and relevant auras for you and up to four party members.',
+                name = 'Portraits, health, power, and relevant auras for up to four party members.',
                 type = 'description',
                 order = 1,
             },
@@ -32,25 +31,13 @@ function party:GetOptions()
                 args = {
                     enabled = {
                         name = 'Enable Party Frames',
-                        desc = 'Show CouchMode party frames instead of Blizzard party frames while in a party.',
+                        desc = 'Use CouchMode frames for the other members of your party.',
                         type = 'toggle',
                         order = 2,
                         get = function() return db().enabled end,
                         set = function(_, value)
                             db().enabled = value
-                            if value then party:Enable() else party:Disable() end
-                        end,
-                    },
-                    showWhileSolo = {
-                        name = 'Show while solo',
-                        desc = 'Keep your player frame visible while you are not in a party. Other party rows remain hidden.',
-                        type = 'toggle',
-                        order = 3,
-                        disabled = function() return not db().enabled end,
-                        get = function() return db().showWhileSolo end,
-                        set = function(_, value)
-                            db().showWhileSolo = value
-                            party:QueueProtectedState()
+                            party:ApplySettings()
                         end,
                     },
                     smoothBars = {

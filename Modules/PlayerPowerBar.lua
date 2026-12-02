@@ -12,13 +12,6 @@ local isSecretValue = addon.Utils.IsSecretValue
 local powerBar = addon:NewModule('PlayerPowerBar', 'AceEvent-3.0')
 ---@cast powerBar +AceEvent-3.0
 
-local MEDIA = {
-    TEXTURE = 'interface/hud/uiwowlabsactionbar',
-    BAR_ATLAS = 'plunderstorm-stormbar-fill',
-    BORDER_ATLAS = 'plunderstorm-stormbar-border',
-    BG_ATLAS = 'plunderstorm-stormbar-background',
-}
-
 -- Supported non-mana primary resources, including regenerating Energy.
 local TRACKED_POWER_TYPES = {
     [Enum.PowerType.Energy] = true,     -- Rogue, Cat Form, energy-using Monk specs
@@ -120,7 +113,7 @@ end
 --#region ── UI Construction ───────────────────────────────────────────────────
 
 function powerBar:CreateUI()
-    gui = addon.StatusBarBase.CreateBarUI({ media = MEDIA })
+    gui = addon.StatusBarBase.CreateBarUI()
 
     gui.frame:SetScript('OnUpdate', addon.StatusBarBase.CreateOnUpdate(self, gui))
 

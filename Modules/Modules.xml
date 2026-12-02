@@ -3,12 +3,13 @@
     <Include file = 'PlayerHealthBar.lua' />
     <Include file = 'PlayerManaBar.lua' />
     <Include file = 'PlayerPowerBar.lua' />
+    <Include file = 'UnitFrames/UnitFrames.lua' />
     <Include file = 'Map/Map.xml' />
     <Include file = 'Nameplates/Nameplates.xml' />
     <Include file = 'Bags/Bags.xml' />
     <Include file = 'Merchant/Merchant.xml' />
     <Include file = 'Tips/Tips.xml' />
-    <Include file = 'Party/Party.xml' />
+    <Include file = 'UnitFrames/Party/Party.xml' />
     <Include file = 'Chat/Chat.xml' />
     <Include file = 'LootRolls/LootRolls.xml' />
     <Include file = 'QualityOfLife/QualityOfLife.xml' />

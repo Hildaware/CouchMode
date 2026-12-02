@@ -16,8 +16,8 @@ local modulePaths = {}
 
 -- Ordered list of modules that contribute defaults and settings panels.
 -- Order here determines tab order in the settings dialog.
-local MODULES = { 'Bags', 'Merchant', 'CastBar', 'Nameplates', 'Minimap', 'Tips', 'Party', 'PlayerHealthBar', 'PlayerPowerBar',
-    'PlayerManaBar', 'Chat', 'ChatBubbles', 'Toasts', 'QualityOfLife', 'LootRolls' }
+local MODULES = { 'Bags', 'Merchant', 'CastBar', 'UnitFrames', 'Nameplates', 'Minimap', 'Tips', 'Party',
+    'PlayerHealthBar', 'PlayerPowerBar', 'PlayerManaBar', 'Chat', 'ChatBubbles', 'Toasts', 'QualityOfLife', 'LootRolls' }
 
 -- Modules whose options are nested together under a single "Player Bars" group.
 local PLAYER_BAR_MODULES = { CastBar = true, PlayerHealthBar = true, PlayerPowerBar = true, PlayerManaBar = true }
@@ -111,7 +111,7 @@ function options:OnInitialize()
                 playerBarsGroup.args.general.args.blizzardVisibility.args[key] = arg
             end
         end
-        if mod.GetOptions then
+        if mod.GetOptions and modName ~= 'Party' then
             local key, group = mod:GetOptions()
             if PLAYER_BAR_MODULES[modName] then
                 playerBarsGroup.args[key] = group
@@ -125,6 +125,7 @@ function options:OnInitialize()
     settings.args['playerBars'] = playerBarsGroup
     modulePaths.CastRing = { 'playerBars', 'castBars', 'castRing' }
     modulePaths.PlayerCastBar = { 'playerBars', 'castBars', 'playerCastBar' }
+    modulePaths.Party = { 'unitFrames', 'party' }
 
     LibStub("AceConfig-3.0"):RegisterOptionsTable(addonName, settings)
     addon.Utils.InstallAceConfigTooltipCompatibility()

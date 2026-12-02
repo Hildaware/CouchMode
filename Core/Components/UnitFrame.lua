@@ -210,12 +210,12 @@ local function makeAuraIcon(parent, isDebuff)
     frame:SetMouseMotionEnabled(true)
     frame:SetMouseClickEnabled(false) -- clicks continue to target the unit beneath the icon
     frame:SetScript('OnEnter', function(self)
-        parent:UpdatePercentVisibility()
+        if parent.UpdatePercentVisibility then parent:UpdatePercentVisibility() end
         showAuraTooltip(self)
     end)
     frame:SetScript('OnLeave', function(self)
         hideAuraTooltip(self)
-        parent:UpdatePercentVisibility()
+        if parent.UpdatePercentVisibility then parent:UpdatePercentVisibility() end
     end)
     frame:SetScript('OnHide', hideAuraTooltip)
     local texture = frame:CreateTexture(nil, 'ARTWORK')
@@ -252,6 +252,51 @@ local function makeAuraIcon(parent, isDebuff)
     return frame
 end
 
+local function createAuraRows(frame, withPreview)
+    frame.buffIcons, frame.debuffIcons = {}, {}
+    if addon.AuraDisplay.IsSupported() then
+        local function createRow(filters, debuff)
+            return addon.AuraDisplay.Create(frame, {
+                width = AURA_SIZE, height = AURA_SIZE, gap = AURA_GAP,
+                maxCount = AURAS_PER_ROW, filters = filters, debuff = debuff,
+                countOffsetX = 2, countOffsetY = -2,
+                tooltips = true, shadow = true,
+                font = function() return addon.Media.ResolveFont('Bebas Neue'), 12, 'OUTLINE' end,
+            })
+        end
+        frame.auraRows = {
+            buffs = createRow({ 'HELPFUL|PLAYER' }),
+            -- Disjoint filters preserve priority and prevent duplicate icons.
+            debuffs = createRow({ 'HARMFUL|RAID', 'HARMFUL|CROWD_CONTROL|!RAID',
+                'HARMFUL|RAID_IN_COMBAT|!RAID|!CROWD_CONTROL' }, true),
+        }
+    end
+    if withPreview or not frame.auraRows then
+        for i = 1, AURAS_PER_ROW do
+            frame.buffIcons[i] = makeAuraIcon(frame)
+            frame.debuffIcons[i] = makeAuraIcon(frame, true)
+        end
+    end
+end
+
+local function anchorAuraRow(icons, row, anchor, y)
+    for i, icon in ipairs(icons) do
+        icon:ClearAllPoints()
+        icon:SetPoint('TOPLEFT', anchor, 'TOPRIGHT', 5 + (i - 1) * (AURA_SIZE + AURA_GAP), y)
+    end
+    if row then
+        row:ClearAllPoints()
+        row:SetPoint('TOPLEFT', anchor, 'TOPRIGHT', 5, y)
+    end
+end
+
+local function anchorAuraRows(frame, buffsAnchor, debuffsAnchor, buffsY, debuffsY)
+    local rows = frame.auraRows
+    anchorAuraRow(frame.buffIcons, rows and rows.buffs, buffsAnchor, buffsY or 0)
+    anchorAuraRow(frame.debuffIcons, rows and rows.debuffs, debuffsAnchor or buffsAnchor,
+        debuffsY or -(AURA_SIZE + AURA_GAP))
+end
+
 local function clearAuraIcon(icon)
     icon:Hide()
     icon.auraInstanceID = nil
@@ -266,6 +311,17 @@ local function clearAuraIcon(icon)
     icon.cooldown:Hide()
     icon.texture:SetTexture(nil)
     icon.count:SetText('')
+end
+
+local function clearAuraRows(frame)
+    if frame.auraRows then
+        addon.AuraDisplay.SetUnit(frame.auraRows.buffs, nil)
+        addon.AuraDisplay.SetUnit(frame.auraRows.debuffs, nil)
+    end
+    for i = 1, #frame.buffIcons do
+        clearAuraIcon(frame.buffIcons[i])
+        clearAuraIcon(frame.debuffIcons[i])
+    end
 end
 
 local function showPreviewAuraRow(icons, auras)
@@ -472,19 +528,7 @@ function UnitFrameMixin:ApplyLayout(width, height)
     self.healthBarGroup:SetWidth(barWidth)
     self.powerBarGroup:SetWidth(barWidth)
     if self.prediction then self.prediction:ApplyLayout() end
-    for i = 1, AURAS_PER_ROW do
-        local x = 5 + (i - 1) * (AURA_SIZE + AURA_GAP)
-        self.buffIcons[i]:ClearAllPoints()
-        self.buffIcons[i]:SetPoint('TOPLEFT', self.healthBarGroup, 'TOPRIGHT', x, 3)
-        self.debuffIcons[i]:ClearAllPoints()
-        self.debuffIcons[i]:SetPoint('TOPLEFT', self.powerBarGroup, 'TOPRIGHT', x, -3)
-    end
-    if self.auraRows then
-        self.auraRows.buffs:ClearAllPoints()
-        self.auraRows.debuffs:ClearAllPoints()
-        self.auraRows.buffs:SetPoint('TOPLEFT', self.healthBarGroup, 'TOPRIGHT', 5, 3)
-        self.auraRows.debuffs:SetPoint('TOPLEFT', self.powerBarGroup, 'TOPRIGHT', 5, -3)
-    end
+    anchorAuraRows(self, self.healthBarGroup, self.powerBarGroup, 3, -3)
     return true
 end
 
@@ -614,15 +658,12 @@ function UnitFrameMixin:UpdatePower()
     setPowerBarColor(self.powerBar, powerType, powerToken, altR, altG, altB)
 end
 
-function UnitFrameMixin:UpdateAuras()
-    if self.preview then
-        return
-    end
-    local unit = self.unit
+local function updateAuraRows(frame)
+    local unit = frame.unit
     if not unit or not UnitExists(unit) then return end
-    if self.auraRows then
-        addon.AuraDisplay.SetUnit(self.auraRows.buffs, unit)
-        addon.AuraDisplay.SetUnit(self.auraRows.debuffs, unit)
+    if frame.auraRows then
+        addon.AuraDisplay.SetUnit(frame.auraRows.buffs, unit)
+        addon.AuraDisplay.SetUnit(frame.auraRows.debuffs, unit)
         return
     end
     local filter = AuraUtil and AuraUtil.AuraFilters
@@ -630,11 +671,15 @@ function UnitFrameMixin:UpdateAuras()
     local harmful = filter and filter.Harmful or 'HARMFUL'
     local player = filter and filter.Player or 'PLAYER'
     local raid = filter and filter.Raid or 'RAID'
-    showAuraRow(self, self.buffIcons, { helpful .. '|' .. player })
+    showAuraRow(frame, frame.buffIcons, { helpful .. '|' .. player })
     local harmfulFilters = { harmful .. '|' .. raid }
     if filter and filter.CrowdControl then harmfulFilters[#harmfulFilters + 1] = harmful .. '|' .. filter.CrowdControl end
     if filter and filter.RaidInCombat then harmfulFilters[#harmfulFilters + 1] = harmful .. '|' .. filter.RaidInCombat end
-    showAuraRow(self, self.debuffIcons, harmfulFilters)
+    showAuraRow(frame, frame.debuffIcons, harmfulFilters)
+end
+
+function UnitFrameMixin:UpdateAuras()
+    if not self.preview then updateAuraRows(self) end
 end
 
 function UnitFrameMixin:Refresh()
@@ -723,7 +768,12 @@ local function openContextMenu(frame, unit)
     end
 end
 
-addon.UnitFrame = {}
+addon.UnitFrame = {
+    CreateAuraRows = createAuraRows,
+    AnchorAuraRows = anchorAuraRows,
+    UpdateAuraRows = updateAuraRows,
+    ClearAuraRows = clearAuraRows,
+}
 
 --- Create a reusable, secure unit frame for a fixed unit token. The owner
 --- handles unit events and visibility; this component handles presentation.
@@ -905,28 +955,7 @@ function addon.UnitFrame.Create(parent, unit, opts)
     frame.prediction = addon.UnitFramePrediction.Create(frame)
     frame.status = addon.UnitFrameStatus.Create(frame)
 
-    frame.buffIcons, frame.debuffIcons = {}, {}
-    for i = 1, AURAS_PER_ROW do
-        frame.buffIcons[i] = makeAuraIcon(frame)
-        frame.debuffIcons[i] = makeAuraIcon(frame, true)
-    end
-    if addon.AuraDisplay.IsSupported() then
-        local function createRow(filters, debuff)
-            return addon.AuraDisplay.Create(frame, {
-                width = AURA_SIZE, height = AURA_SIZE, gap = AURA_GAP,
-                maxCount = AURAS_PER_ROW, filters = filters, debuff = debuff,
-                countOffsetX = 2, countOffsetY = -2,
-                tooltips = true, shadow = true,
-                font = function() return addon.Media.ResolveFont('Bebas Neue'), 12, 'OUTLINE' end,
-            })
-        end
-        frame.auraRows = {
-            buffs = createRow({ 'HELPFUL|PLAYER' }),
-            -- Disjoint filters preserve priority and prevent duplicate icons.
-            debuffs = createRow({ 'HARMFUL|RAID', 'HARMFUL|CROWD_CONTROL|!RAID',
-                'HARMFUL|RAID_IN_COMBAT|!RAID|!CROWD_CONTROL' }, true),
-        }
-    end
+    createAuraRows(frame, true)
     frame:ApplyLayout(opts.width or 430, opts.height or 88)
     frame:Refresh()
     return frame

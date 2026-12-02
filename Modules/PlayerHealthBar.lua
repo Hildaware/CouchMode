@@ -16,14 +16,6 @@ local isSecretValue = addon.Utils.IsSecretValue
 local healthBar = addon:NewModule('PlayerHealthBar', 'AceEvent-3.0')
 ---@cast healthBar +AceEvent-3.0
 
-local MEDIA = {
-    TEXTURE = 'interface/hud/uiwowlabsactionbar',
-    BAR_ATLAS = 'plunderstorm-stormbar-fill',
-    BORDER_ATLAS = 'plunderstorm-stormbar-border',
-    BG_ATLAS = 'plunderstorm-stormbar-background',
-    COMBAT = 'plunderstorm-toast-swords',
-}
-
 ---@class PlayerHealthBarGUI: StatusBarBaseGUI
 ---@field glowFrame        Frame
 ---@field glowAnim         AnimationGroup
@@ -147,7 +139,6 @@ end
 
 function healthBar:CreateUI()
     gui = addon.StatusBarBase.CreateBarUI({
-        media = MEDIA,
         hasAbsorbBar = true,
     })
 
@@ -172,7 +163,7 @@ function healthBar:CreateUI()
     -- Combat icon above the bar
     local iconContainer = addon.Layout:Container(gui.frame, { frameLevel = 6, height = 40, width = 90 })
     iconContainer:SetPoint('BOTTOM', gui.frame, 'TOP', 0, -15)
-    iconContainer:AddBackground(MEDIA.COMBAT)
+    iconContainer:AddBackground('plunderstorm-toast-swords')
     gui.combatIconFrame = iconContainer.frame
     gui.combatIconFrame:SetAlpha(UnitAffectingCombat('player') and 1 or 0)
 

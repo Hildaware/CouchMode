@@ -12,13 +12,6 @@ local isSecretValue = addon.Utils.IsSecretValue
 local manaBar = addon:NewModule('PlayerManaBar', 'AceEvent-3.0')
 ---@cast manaBar +AceEvent-3.0
 
-local MEDIA = {
-    TEXTURE = 'interface/hud/uiwowlabsactionbar',
-    BAR_ATLAS = 'plunderstorm-stormbar-fill',
-    BORDER_ATLAS = 'plunderstorm-stormbar-border',
-    BG_ATLAS = 'plunderstorm-stormbar-background',
-}
-
 ---@class PlayerManaBarGUI: StatusBarBaseGUI
 local gui = {}
 
@@ -103,7 +96,7 @@ end
 --#region ── UI Construction ───────────────────────────────────────────────────
 
 function manaBar:CreateUI()
-    gui = addon.StatusBarBase.CreateBarUI({ media = MEDIA })
+    gui = addon.StatusBarBase.CreateBarUI()
 
     gui.frame:SetScript('OnUpdate', addon.StatusBarBase.CreateOnUpdate(self, gui))
 

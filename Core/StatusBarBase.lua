@@ -6,6 +6,12 @@ local EditMode = addon.EditMode
 local isSecretValue = addon.Utils.IsSecretValue
 
 local SMOOTH_RATE = 2 -- exponential lerp factor (higher = snappier)
+local PLAYER_BAR_MEDIA = {
+    TEXTURE = 'interface/hud/uiwowlabsactionbar',
+    BAR_ATLAS = 'plunderstorm-stormbar-fill',
+    BORDER_ATLAS = 'plunderstorm-stormbar-border',
+    BG_ATLAS = 'plunderstorm-stormbar-background',
+}
 
 ---@class StatusBarBaseGUI
 ---@field frame     Frame
@@ -22,7 +28,8 @@ local SMOOTH_RATE = 2 -- exponential lerp factor (higher = snappier)
 ---@field BG_ATLAS     string
 
 ---@class StatusBarBaseCreateOpts
----@field media           StatusBarBaseMedia
+---@field parent?         Frame
+---@field media?          StatusBarBaseMedia
 ---@field hasAbsorbBar?   boolean
 ---@field absorbBarColor? { r: number, g: number, b: number, a: number }
 
@@ -39,16 +46,16 @@ local StatusBarBase = addon.StatusBarBase
 
 --- Creates the standard bar frame structure: container, background, bar(s), border,
 --- and a text label overlay.
----@param opts  StatusBarBaseCreateOpts
+---@param opts? StatusBarBaseCreateOpts
 ---@return StatusBarBaseGUI
 function StatusBarBase.CreateBarUI(opts)
-    local media = opts.media
+    opts = opts or {}
+    local media = opts.media or PLAYER_BAR_MEDIA
     local gui = {}
 
-    local container = addon.Layout:Container(UIParent, {
-        frameStrata = 'MEDIUM',
-        frameLevel = 10,
-    })
+    local parent = opts.parent
+    local container = addon.Layout:Container(parent or UIParent,
+        not parent and { frameStrata = 'MEDIUM', frameLevel = 10 } or nil)
     gui.frame = container.frame
 
     gui.bg = container:AddBackground(media.BG_ATLAS)
@@ -75,7 +82,7 @@ function StatusBarBase.CreateBarUI(opts)
 
     gui.border = container:AddBackground(media.BORDER_ATLAS, { layer = 'OVERLAY', subLevel = 2 })
 
-    local overlay = container:Container({ frameLevel = 12 })
+    local overlay = container:Container({ frameLevel = gui.frame:GetFrameLevel() + 2 })
     overlay:SetAllPoints(container)
 
     local label = overlay:FontString({

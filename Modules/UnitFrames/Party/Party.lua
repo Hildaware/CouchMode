@@ -8,7 +8,7 @@ local isSecret = addon.Utils.IsSecretValue
 local party = addon:NewModule('Party', 'AceEvent-3.0')
 ---@cast party +AceEvent-3.0
 
-local UNITS = { 'player', 'party1', 'party2', 'party3', 'party4' }
+local MEMBER_UNITS = { 'party1', 'party2', 'party3', 'party4' }
 local ROW_HEIGHT = 88
 local ROW_GAP = 10
 local DEFAULT_WIDTH = 430
@@ -16,7 +16,6 @@ local DEFAULT_POINT = 'TOPLEFT'
 local DEFAULT_X = 38
 local DEFAULT_Y = -180
 local VISIBILITY_RULE = '[group:raid] hide; [group:party] show; hide'
-local SOLO_VISIBILITY_RULE = '[group:raid] hide; [group:party] show; show'
 local previewAuras = {
     fortitude = { spellID = 21562, icon = 'Interface\\Icons\\Spell_Holy_WordFortitude' },
     intellect = { spellID = 1459, icon = 'Interface\\Icons\\Spell_Holy_MagicalSentry' },
@@ -29,12 +28,8 @@ local previewAuras = {
     bleed = { spellID = 772, icon = 'Interface\\Icons\\Ability_Gouge', applications = 2, duration = 30 },
 }
 local previewMembers = {
-    { name = 'Warrior', class = 'WARRIOR', role = 'TANK', leader = true, health = 100, power = 65, powerToken = 'RAGE',
-        selected = true, raidMarker = 8, threat = 3, ready = 'ready', pvpFaction = 'Horde', absorb = 18,
-        buffs = { previewAuras.fortitude, previewAuras.intellect, previewAuras.renew, previewAuras.shield },
-        debuffs = { previewAuras.bleed } },
     { name = 'Priest', class = 'PRIEST', role = 'HEALER', health = 84, power = 72, powerToken = 'MANA',
-        ready = 'waiting', summon = 'Pending', incomingHeal = 10, absorb = 8,
+        leader = true, selected = true, ready = 'waiting', summon = 'Pending', incomingHeal = 10, absorb = 8,
         buffs = { previewAuras.fortitude, previewAuras.intellect, previewAuras.shield }, debuffs = {} },
     { name = 'Mage', class = 'MAGE', role = 'DAMAGER', health = 52, power = 38, powerToken = 'MANA',
         raidMarker = 3, pvpFaction = 'Alliance', phased = true, outOfRange = true,
@@ -60,10 +55,8 @@ pendingFrame:SetScript('OnEvent', function(self)
 end)
 
 local function inspectSpecIcon(unit)
-    if unit ~= 'player' then
-        local guid = UnitGUID(unit)
-        if isSecret(guid) then return nil end
-    end
+    local guid = UnitGUID(unit)
+    if isSecret(guid) then return nil end
     local info = addon.TipsUtils and addon.TipsUtils.getSpecData(unit)
     return info and info.specIcon
 end
@@ -91,7 +84,7 @@ function party:ApplyLayout()
         return
     end
     local settings = db()
-    self.frame:SetSize(settings.width, #UNITS * ROW_HEIGHT + (#UNITS - 1) * ROW_GAP)
+    self.frame:SetSize(settings.width, #MEMBER_UNITS * ROW_HEIGHT + (#MEMBER_UNITS - 1) * ROW_GAP)
     self.frame:SetScale(settings.scale)
     for i, frame in ipairs(self.frames) do
         frame:ApplyLayout(settings.width, ROW_HEIGHT)
@@ -105,12 +98,13 @@ function party:CreateUI()
     if InCombatLockdown and InCombatLockdown() then return false end
     local container = CreateFrame('Frame', 'CouchModePartyFrame', UIParent)
     container:SetFrameStrata('MEDIUM')
+    container:Hide()
     self.frame = container
     self.frames = {}
     self.framesByUnit = {}
-    for i, unit in ipairs(UNITS) do
+    for i, unit in ipairs(MEMBER_UNITS) do
         local frame = addon.UnitFrame.Create(container, unit, {
-            name = 'CouchModePartyFrameMember' .. i,
+            name = 'CouchModePartyFrameMember' .. (i + 1),
             width = db().width,
             height = ROW_HEIGHT,
             resolveSpecIcon = inspectSpecIcon,
@@ -121,7 +115,6 @@ function party:CreateUI()
     end
     self:ApplyAnchor()
     self:ApplyLayout()
-    container:Hide()
 
     EditMode:RegisterFrame(container, function(_, layoutName, point, x, y)
         if not layoutName then return end
@@ -133,7 +126,7 @@ function party:CreateUI()
         {
             kind = EditMode.SettingType.Slider,
             name = 'Width',
-            desc = 'Width of each party row in pixels.',
+            desc = 'Width of party member rows in pixels.',
             default = DEFAULT_WIDTH,
             minValue = 360,
             maxValue = 620,
@@ -242,19 +235,12 @@ function party:RemoveVisibilityDriver()
         UnregisterStateDriver(self.frame, 'visibility')
         self.visibilityDriven = false
     end
-    self.visibilityRule = nil
 end
 
 function party:ApplyVisibilityDriver()
-    local rule = db().showWhileSolo and SOLO_VISIBILITY_RULE or VISIBILITY_RULE
-    if self.visibilityDriven and self.visibilityRule ~= rule then
-        UnregisterStateDriver(self.frame, 'visibility')
-        self.visibilityDriven = false
-    end
     if not self.visibilityDriven then
-        RegisterStateDriver(self.frame, 'visibility', rule)
+        RegisterStateDriver(self.frame, 'visibility', VISIBILITY_RULE)
         self.visibilityDriven = true
-        self.visibilityRule = rule
     end
 end
 
@@ -275,6 +261,7 @@ function party:ApplyProtectedState()
     if self.previewApplied and not preview then
         for _, frame in ipairs(self.frames) do frame:SetPreview(false) end
     end
+    self.previewApplied = preview
     if preview then
         self:RemoveVisibilityDriver()
         if self.unitWatching then
@@ -307,7 +294,6 @@ function party:ApplyProtectedState()
         container:Hide()
         self:RestoreBlizzard()
     end
-    self.previewApplied = preview
     self:ApplyLayout()
     if enabled then self:RegisterConsolePortFrames() end
 end
@@ -322,9 +308,8 @@ function party:ScheduleInspects()
     local generation = self.inspectGeneration
     if not (IsInGroup() and not IsInRaid()) then return end
     if not addon.TipsUtils or not C_Timer then return end
-    for i = 2, #UNITS do
-        local unit = UNITS[i]
-        C_Timer.After((i - 2) * 1.7, function()
+    for i, unit in ipairs(MEMBER_UNITS) do
+        C_Timer.After((i - 1) * 1.7, function()
             if generation ~= party.inspectGeneration or not party:IsEnabled() then return end
             if InCombatLockdown and InCombatLockdown() then return end
             if UnitExists(unit) then
@@ -414,6 +399,23 @@ function party:OnInspectReady(_, guid)
                 return
             end
         end
+    end
+end
+
+function party:ApplySettings()
+    local enabled = db().enabled
+    if enabled == self:IsEnabled() then
+        self:QueueProtectedState()
+    elseif enabled then
+        self:Enable()
+    else
+        self:Disable()
+    end
+end
+
+function party:OnInitialize()
+    for _, event in ipairs({ 'OnProfileChanged', 'OnProfileCopied', 'OnProfileReset' }) do
+        addon.db.RegisterCallback(self, event, 'ApplySettings')
     end
 end
 
