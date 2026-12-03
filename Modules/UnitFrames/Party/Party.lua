@@ -228,8 +228,9 @@ function party:RegisterConsolePortFrames()
     self.consolePortCursor = cursor
 end
 
-function party:TogglePreview()
-    self.manualPreview = not self.manualPreview
+function party:SetPreview(preview)
+    if (self.manualPreview == true) == preview then return end
+    self.manualPreview = preview
     self:QueueProtectedState()
 end
 
@@ -253,14 +254,14 @@ function party:ApplyProtectedState()
         return
     end
     local enabled = self:IsEnabled() and db().enabled
+    local preview = self.manualPreview or (enabled and self.editModePreview)
     if enabled then self:InstallSuppressionHooks() end
-    if enabled and not self:CreateUI() then return end
+    if (enabled or preview) and not self:CreateUI() then return end
     local container = self.frame
     if not container then
         self:RestoreBlizzard()
         return
     end
-    local preview = enabled and (self.manualPreview or self.editModePreview)
     if self.previewApplied and not preview then
         for _, frame in ipairs(self.frames) do frame:SetPreview(false) end
     end
@@ -276,7 +277,7 @@ function party:ApplyProtectedState()
             frame:Show()
         end
         container:Show()
-        self:SuppressBlizzard()
+        if enabled then self:SuppressBlizzard() else self:RestoreBlizzard() end
     elseif enabled then
         if not self.unitWatching then
             for _, frame in ipairs(self.frames) do RegisterUnitWatch(frame) end
@@ -305,6 +306,11 @@ end
 function party:RefreshAll()
     if not self.frames then return end
     for _, frame in ipairs(self.frames) do frame:Refresh() end
+end
+
+function party:ApplyNameFonts()
+    if not self.frames then return end
+    for _, frame in ipairs(self.frames) do addon.UnitFrameIdentity.ApplyNameFont(frame.name) end
 end
 
 function party:ScheduleInspects()
@@ -471,7 +477,6 @@ end
 function party:OnDisable()
     self:UnregisterAllEvents()
     self.inspectGeneration = (self.inspectGeneration or 0) + 1
-    self.manualPreview = false
     self.editModePreview = false
     self:QueueProtectedState()
 end

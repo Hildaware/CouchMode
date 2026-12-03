@@ -12,9 +12,9 @@ local HOSTILE_HEALTH = { 0.9, 0.23, 0.16 }
 local NEUTRAL_HEALTH = { 0.95, 0.72, 0.25 }
 local DEFAULT_LEVEL_COLOR = { r = 1, g = 0.82, b = 0 }
 local TARGET_WIDTH = 368
-local HEALTH_TOP_OFFSET = 28
+local NAME_SIZE = 22
+local NAME_GAP = 6
 local HEALTH_HEIGHT = 13
-local BASE_HEIGHT = HEALTH_TOP_OFFSET + HEALTH_HEIGHT
 local AURA_INSET = 8
 local AURA_TOP_GAP = 6
 local FADE_DURATION = 0.25
@@ -150,6 +150,15 @@ function TargetFrameMixin:UpdateAnimation()
     self.health:SetAnimated(self.contentShown and (InCombatLockdown() or self.preview))
 end
 
+function TargetFrameMixin:ApplyNameFont()
+    local size = Identity.ApplyNameFont(self.name, NAME_SIZE)
+    local offset = size + NAME_GAP
+    if self.healthTopOffset == offset then return end
+    self.healthTopOffset = offset
+    self.health:SetPoint('TOP', self.content, 'TOP', 0, -offset)
+    self:SetHeight(offset + HEALTH_HEIGHT + self.auraHeight)
+end
+
 function TargetFrameMixin:RefreshLayout()
     self.health:RefreshArtwork()
 end
@@ -202,7 +211,7 @@ local function createTargetFrame()
     Mixin(target, TargetFrameMixin)
     target.unit = 'target'
     target:Hide()
-    target:SetSize(TARGET_WIDTH, BASE_HEIGHT)
+    target:SetWidth(TARGET_WIDTH)
     target:SetFrameStrata('MEDIUM')
     target:SetClampedToScreen(true)
     target:EnableMouse(false)
@@ -222,13 +231,12 @@ local function createTargetFrame()
     target.content = content
     target.contentShown = false
 
-    target.name = Identity.CreateLabel(content, 22)
+    target.name = Identity.CreateLabel(content, NAME_SIZE)
     target.name:SetPoint('TOPLEFT', content, 'TOPLEFT', 4, 0)
     target.name:SetPoint('TOPRIGHT', content, 'TOPRIGHT', -4, 0)
     target.name:SetJustifyH('CENTER')
     addon.Utils.apply_font_shadow(target.name)
     target.health = Bar.Create(content, TARGET_WIDTH, HEALTH_HEIGHT, 'health', nil, 'doublePoint')
-    target.health:SetPoint('TOP', content, 'TOP', 0, -HEALTH_TOP_OFFSET)
     target.health:SetBarColor(unpack(HOSTILE_HEALTH))
     local badgeInset = target.health:GetEndDepth() + 10
     local badgeLevel = target.health.bar:GetFrameLevel() + 3
@@ -250,9 +258,9 @@ local function createTargetFrame()
         debuffs = { 'HARMFUL' },
     })
     target.auras = auras
-    local auraHeight = Auras.AnchorBelow(auras, target.health, AURA_INSET, AURA_TOP_GAP)
-    target:SetHeight(BASE_HEIGHT + auraHeight)
-    target:SetHitRectInsets(0, 0, 0, auraHeight)
+    target.auraHeight = Auras.AnchorBelow(auras, target.health, AURA_INSET, AURA_TOP_GAP)
+    target:ApplyNameFont()
+    target:SetHitRectInsets(0, 0, 0, target.auraHeight)
     addon.UnitFrameMarkerMenu.Attach(target)
 
     return target

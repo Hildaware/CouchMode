@@ -72,19 +72,6 @@ function party:GetOptions()
                 name = 'Layout', type = 'group', inline = true, order = 3,
                 args = layoutArgs,
             },
-            preview = {
-                name = 'Preview', type = 'group', inline = true, order = 90,
-                args = {
-                    toggle = {
-                        name = 'Toggle Party Preview',
-                        desc = 'Toggle sample party frames on screen, even while solo.',
-                        type = 'execute',
-                        order = 5,
-                        disabled = function() return not db().enabled end,
-                        func = function() party:TogglePreview() end,
-                    },
-                },
-            },
         },
     }
 end

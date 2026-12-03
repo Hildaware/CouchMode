@@ -31,8 +31,18 @@ function Identity.FitBarLabel(label, bar, maxSize)
     label:SetPoint('RIGHT', overlay, 'RIGHT', -bar:GetEndDepth() - 4, 0)
 end
 
+function Identity.ApplyNameFont(label, baseSize)
+    local settings = addon.db.profile.unitFrames
+    local face = settings.nameFont
+    local font = face and face ~= 'default' and addon.Media.ResolveFont(face) or GameFontNormal:GetFont()
+    local size = math.floor((baseSize or Identity.NameSize) * settings.nameFontScale + 0.5)
+    label:SetFont(font, size, 'OUTLINE')
+    return size
+end
+
 function Identity.CreateName(parent, bar, overlap)
     local name = Identity.CreateLabel(parent, Identity.NameSize)
+    Identity.ApplyNameFont(name)
     name:SetPoint('BOTTOMLEFT', bar, 'TOPLEFT', overlap + 2, Identity.NameGap)
     name:SetPoint('BOTTOMRIGHT', bar, 'TOPRIGHT', -2, Identity.NameGap)
     name:SetJustifyH('LEFT')

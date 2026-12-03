@@ -2,6 +2,7 @@ local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local unitFrames = addon:NewModule('UnitFrames')
 local EditMode = addon.EditMode
+local Identity = addon.UnitFrameIdentity
 local registerEvent = addon.Utils.RegisterEventIfValid
 
 local PLAYER_POSITION = { point = 'BOTTOMLEFT', x = 32, y = 40 }
@@ -49,7 +50,8 @@ local function registerPosition(frame, key, default, label)
 end
 
 function unitFrames:RefreshTarget()
-    self.target:SetState(self:IsEnabled() and db().enabled, self.preview, self.editing)
+    local preview = self.player.preview
+    self.target:SetState(self:IsEnabled() and (preview or db().enabled), preview, self.editing)
     if InCombatLockdown() then
         registerEvent(pendingProtectedState, 'PLAYER_REGEN_ENABLED')
     else
@@ -73,15 +75,14 @@ function unitFrames:CreateUI()
     end)
 end
 
-function unitFrames:ToggleHealthPreview()
+function unitFrames:TogglePreview()
     self.preview = not self.preview
-    self.player:SetPreview(self.preview)
-    self:RefreshTarget()
+    self:ApplyProtectedState()
 end
 
 function unitFrames:ApplyPlayerVisibility()
     local enabled = self:IsEnabled()
-    local rule = enabled and not self:GetShowPlayer() and PLAYER_PARTY_VISIBILITY or nil
+    local rule = enabled and not self.player.preview and not self:GetShowPlayer() and PLAYER_PARTY_VISIBILITY or nil
     if rule and self.appliedPlayerVisibility == rule then return end
     if self.appliedPlayerVisibility then UnregisterStateDriver(self.player, 'visibility') end
     self.appliedPlayerVisibility = rule
@@ -106,9 +107,6 @@ end
 
 function unitFrames:OnDisable()
     self.preview = false
-    if self.player then
-        self.player:SetPreview(false)
-    end
     self:ApplyProtectedState()
 end
 
@@ -117,26 +115,39 @@ function unitFrames:ApplyProtectedState()
         registerEvent(pendingProtectedState, 'PLAYER_REGEN_ENABLED')
         return
     end
-    if not self:IsEnabled() then
-        if self.player then
-            self:ApplyPlayerVisibility()
-            self:RefreshTarget()
-        end
-        return
-    end
+    local enabled = self:IsEnabled()
+    local preview = enabled and self.preview == true or false
+    local party = addon:GetModule('Party')
+    party:SetPreview(preview)
+    party:ApplyNameFonts()
 
-    if not self.player then self:CreateUI() end
-    local layoutName = EditMode:GetActiveLayoutName()
-    self.applyPlayerPosition(layoutName)
-    self.applyTargetPosition(layoutName)
-    self.player:SetBarsFlipped(db().flipPlayerBars)
+    if enabled and not self.player then self:CreateUI() end
+    if not self.player then return end
+    self.player:SetPreview(preview)
+    Identity.ApplyNameFont(self.player.name)
+    self.target:ApplyNameFont()
+    if enabled then
+        local layoutName = EditMode:GetActiveLayoutName()
+        self.applyPlayerPosition(layoutName)
+        self.applyTargetPosition(layoutName)
+        self.player:SetBarsFlipped(db().flipPlayerBars)
+        self.target:RefreshLayout()
+    end
     self:ApplyPlayerVisibility()
-    self.target:RefreshLayout()
     self:RefreshTarget()
 end
 
 function unitFrames:GetDefaults()
-    return { unitFrames = { enabled = false, flipPlayerBars = false, playerPositions = {}, targetPositions = {} } }
+    return {
+        unitFrames = {
+            enabled = false,
+            flipPlayerBars = false,
+            nameFont = 'default',
+            nameFontScale = 1,
+            playerPositions = {},
+            targetPositions = {},
+        },
+    }
 end
 
 function unitFrames:GetOptions()
@@ -144,8 +155,42 @@ function unitFrames:GetOptions()
     return 'unitFrames', {
         name = 'Unit Frames', type = 'group', order = 3, childGroups = 'tab',
         args = {
+            general = {
+                name = 'General', type = 'group', order = 1,
+                args = {
+                    preview = {
+                        name = function() return unitFrames.preview and 'Stop Preview' or 'Preview Unit Frames' end,
+                        type = 'execute', order = 1,
+                        desc = 'Show sample player, target, and party frames.',
+                        disabled = function() return not unitFrames:IsEnabled() end,
+                        func = function() unitFrames:TogglePreview() end,
+                    },
+                    nameFont = {
+                        name = 'Unit Name Font', type = 'select', order = 2,
+                        values = function()
+                            local fonts = addon.Media.GetFontOptions()
+                            fonts.default = 'Game Default'
+                            return fonts
+                        end,
+                        get = function() return db().nameFont end,
+                        set = function(_, value)
+                            db().nameFont = value
+                            unitFrames:ApplyProtectedState()
+                        end,
+                    },
+                    nameFontScale = {
+                        name = 'Unit Name Size', type = 'range', order = 3,
+                        min = 0.75, max = 1.5, step = 0.05, isPercent = true,
+                        get = function() return db().nameFontScale end,
+                        set = function(_, value)
+                            db().nameFontScale = value
+                            unitFrames:ApplyProtectedState()
+                        end,
+                    },
+                },
+            },
             player = {
-                name = 'Player', type = 'group', order = 1,
+                name = 'Player', type = 'group', order = 2,
                 args = {
                     show = {
                         name = 'Show Player Frame', type = 'toggle', order = 1,
@@ -167,8 +212,8 @@ function unitFrames:GetOptions()
                     },
                 },
             },
-            general = {
-                name = 'General', type = 'group', order = 2,
+            target = {
+                name = 'Target', type = 'group', order = 3,
                 args = {
                     enabled = {
                         name = 'Show Target Frame', type = 'toggle', order = 1,
@@ -178,16 +223,6 @@ function unitFrames:GetOptions()
                             db().enabled = value
                             unitFrames:ApplyProtectedState()
                         end,
-                    },
-                    preview = {
-                        name = function() return unitFrames.preview and 'Stop Health Bar Preview' or 'Preview Health Bars' end,
-                        type = 'execute', order = 2,
-                        desc = 'Show sample health, mana, and power values and play the bar animations.',
-                        disabled = function()
-                            return not (unitFrames:IsEnabled() and unitFrames.player
-                                and (unitFrames.preview or db().enabled or unitFrames.player:IsVisible()))
-                        end,
-                        func = function() unitFrames:ToggleHealthPreview() end,
                     },
                 },
             },
