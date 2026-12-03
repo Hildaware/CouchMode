@@ -232,8 +232,8 @@ local function createTargetFrame()
     target.contentShown = false
 
     target.name = Identity.CreateLabel(content, NAME_SIZE)
-    target.name:SetPoint('TOPLEFT', content, 'TOPLEFT', 4, 0)
-    target.name:SetPoint('TOPRIGHT', content, 'TOPRIGHT', -4, 0)
+    target.name:SetPoint('TOPLEFT', content, 'TOPLEFT', 4, -6)
+    target.name:SetPoint('TOPRIGHT', content, 'TOPRIGHT', -4, -6)
     target.name:SetJustifyH('CENTER')
     addon.Utils.apply_font_shadow(target.name)
     target.health = Bar.Create(content, TARGET_WIDTH, HEALTH_HEIGHT, 'health', nil, 'doublePoint')

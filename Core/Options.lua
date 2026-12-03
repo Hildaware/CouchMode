@@ -11,7 +11,6 @@ local modulePaths = {}
 ---@class OptionsModule: AceModule
 ---@field GetDefaults  fun(self: OptionsModule): table<string, any>
 ---@field GetOptions   fun(self: OptionsModule): string, table
----@field GetPlayerBarGeneralOptions fun(self: OptionsModule): table<string, table>
 ---@field RebuildOptions fun(self: OptionsModule)
 
 -- Ordered list of modules that contribute defaults and settings panels.
@@ -19,7 +18,7 @@ local modulePaths = {}
 local MODULES = { 'Bags', 'Merchant', 'CastBar', 'UnitFrames', 'Nameplates', 'Minimap', 'Tips', 'Party',
     'PlayerHealthBar', 'PlayerPowerBar', 'PlayerManaBar', 'Chat', 'ChatBubbles', 'Toasts', 'QualityOfLife', 'LootRolls' }
 
--- Modules whose options are nested together under a single "Player Bars" group.
+-- Modules whose options are nested together under the "Simple Bars" group.
 local PLAYER_BAR_MODULES = { CastBar = true, PlayerHealthBar = true, PlayerPowerBar = true, PlayerManaBar = true }
 
 StaticPopupDialogs['COUCHMODE_RELOAD_REQUIRED'] = {
@@ -76,41 +75,14 @@ function options:OnInitialize()
     -- Collect settings panels from each module.
     local settings = { type = 'group', args = {} }
     local playerBarsGroup = {
-        name = 'Player Bars',
+        name = 'Simple Bars',
         type = 'group',
         order = 2,
         childGroups = 'tab',
-        args = {
-            general = {
-                name = 'General',
-                type = 'group',
-                order = 0,
-                args = {
-                    blizzardVisibility = {
-                        name = 'Blizzard Frame Visibility',
-                        type = 'group',
-                        inline = true,
-                        order = 1,
-                        args = {
-                            description = {
-                                name = 'Check a box to hide that Blizzard frame. Changes require a UI reload.',
-                                type = 'description',
-                                order = 0,
-                                width = 'full',
-                            },
-                        },
-                    },
-                },
-            },
-        },
+        args = {},
     }
     for _, modName in ipairs(MODULES) do
         local mod = addon:GetModule(modName) --[[@as OptionsModule]]
-        if PLAYER_BAR_MODULES[modName] and mod.GetPlayerBarGeneralOptions then
-            for key, arg in pairs(mod:GetPlayerBarGeneralOptions()) do
-                playerBarsGroup.args.general.args.blizzardVisibility.args[key] = arg
-            end
-        end
         if mod.GetOptions and modName ~= 'Party' then
             local key, group = mod:GetOptions()
             if PLAYER_BAR_MODULES[modName] then

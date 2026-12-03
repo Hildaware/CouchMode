@@ -313,11 +313,33 @@ function addon.Utils.CreatePool(createFunc, resetFunc)
 end
 
 function addon.Utils.IsInInstance()
-    if C_Garrison.IsOnGarrisonMap() then return true end
+    if C_Garrison and C_Garrison.IsOnGarrisonMap and C_Garrison.IsOnGarrisonMap() then return true end
     local inInstance, instanceType = IsInInstance()
     if instanceType == "scenario" then return true end
     return inInstance
         and instanceType ~= "none"
         and instanceType ~= "neighborhood"
         and instanceType ~= "interior"
+end
+
+local hiddenFrameParent
+local originalFrameParents = {}
+
+-- Use outside combat for Blizzard's protected frames. Their own visibility
+-- rules and event registrations continue running under the hidden parent.
+function addon.Utils.SetFrameSuppressed(frame, suppressed)
+    if not frame then return end
+    local parent = frame:GetParent()
+    if suppressed then
+        if not hiddenFrameParent then
+            hiddenFrameParent = CreateFrame('Frame', nil, UIParent)
+            hiddenFrameParent:Hide()
+        end
+        if parent == hiddenFrameParent then return end
+        originalFrameParents[frame] = parent or false
+        frame:SetParent(hiddenFrameParent)
+    elseif originalFrameParents[frame] ~= nil then
+        if parent == hiddenFrameParent then frame:SetParent(originalFrameParents[frame] or nil) end
+        originalFrameParents[frame] = nil
+    end
 end

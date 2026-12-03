@@ -477,6 +477,36 @@ end
 --#endregion
 
 --#region ── Module lifecycle ──────────────────────────────────────────────────────────
+local pendingBlizzardVisibility = CreateFrame('Frame')
+pendingBlizzardVisibility:SetScript('OnEvent', function(frame, event)
+    frame:UnregisterEvent(event)
+    castBar:ApplyBlizzardVisibility()
+end)
+
+function castBar:ApplyBlizzardVisibility()
+    if InCombatLockdown() then
+        addon.Utils.RegisterEventIfValid(pendingBlizzardVisibility, 'PLAYER_REGEN_ENABLED')
+        return
+    end
+    local suppressed = self:IsEnabled() and cfg().enabled
+    addon.Utils.SetFrameSuppressed(PlayerCastingBarFrame, suppressed)
+    addon.Utils.SetFrameSuppressed(CastingBarFrame, suppressed)
+end
+
+function castBar:ApplyProfileSettings()
+    if cfg().enabled and not self:IsEnabled() then
+        self:Enable()
+    elseif not cfg().enabled and self:IsEnabled() then
+        self:Disable()
+    end
+end
+
+function castBar:OnInitialize()
+    for _, event in ipairs({ 'OnProfileChanged', 'OnProfileCopied', 'OnProfileReset' }) do
+        addon.db.RegisterCallback(self, event, 'ApplyProfileSettings')
+    end
+end
+
 function castBar:OnEnable()
     if not addon.db.profile.playerCastBar.enabled then
         self:Disable(); return
@@ -525,6 +555,7 @@ function castBar:OnEnable()
 
         EditMode:RegisterCallback('layout', function()
             CastUtil.ApplyLayoutPosition(frame, cfg())
+            castBar:ApplyBlizzardVisibility()
         end)
 
         EditMode:RegisterCallback('enter', function() frame:Show() end)
@@ -532,11 +563,14 @@ function castBar:OnEnable()
             if not castBar.castEndTime and not castBar.preview then
                 frame:Hide()
             end
+            castBar:ApplyBlizzardVisibility()
         end)
     end
 
     CastUtil.ApplyLayoutPosition(gui.frame, cfg())
     CastUtil.RegisterCastEvents(self)
+    addon.Utils.RegisterEventIfValid(self, 'PLAYER_ENTERING_WORLD', 'ApplyBlizzardVisibility')
+    self:ApplyBlizzardVisibility()
 
     if not self.castRingMode or cfg().alwaysShow then
         if UnitCastingInfo("player") then
@@ -551,6 +585,7 @@ function castBar:OnDisable()
     self.preview = false
     self:UnregisterAllEvents()
     if gui.frame then self:StopCastInternal() end
+    self:ApplyBlizzardVisibility()
 end
 
 --#endregion

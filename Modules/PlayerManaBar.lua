@@ -198,6 +198,7 @@ end
 function manaBar:GetDefaults()
     return {
         playerManaBar = addon.StatusBarBase.GetBaseDefaults({
+            enabled = false,
             yPos = -175,
             barColor = { r = 0.0, g = 0.4, b = 1.0, a = 1.0 },
             useClassColor = false,

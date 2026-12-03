@@ -1,5 +1,6 @@
 local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
+local isSecret = addon.Utils.IsSecretValue
 
 ---@class CouchModeAnimations
 local Animations = {}
@@ -83,8 +84,34 @@ function Animations.Progress(owner, duration, easing, onUpdate, onComplete)
     return animation
 end
 
+local alphaRange
+local function clampAlpha(value, minimum, maximum)
+    if not alphaRange then
+        alphaRange = CreateFrame('StatusBar')
+        alphaRange:Hide()
+    end
+    alphaRange:SetMinMaxValues(minimum, maximum)
+    alphaRange:SetValue(value)
+    return alphaRange:GetValue()
+end
+
+function Animations.MaxAlpha(a, b)
+    if not isSecret(a) and not isSecret(b) then return math.max(a, b) end
+    return clampAlpha(a, b, 2)
+end
+
+local function interpolateRestrictedVisibility(startAlpha, targetAlpha, progress)
+    -- Fade the two visibility endpoints in opposite directions. The target
+    -- also sets the floor for the start limit so two visible endpoints stay at 1.
+    local startLimit = clampAlpha(1 - progress, targetAlpha, 2)
+    local from = clampAlpha(startAlpha, -1, startLimit)
+    local to = clampAlpha(targetAlpha, -1, progress)
+    return clampAlpha(from, to, 2)
+end
+
 --- Smoothly interpolates a frame's alpha to the requested value.
 --- The owner must be visible for the duration of the fade.
+--- Restricted visibility targets are native alpha values of 0 or 1.
 ---@param owner Frame
 ---@param targetAlpha number
 ---@param duration number
@@ -94,16 +121,23 @@ function Animations.FadeTo(owner, targetAlpha, duration, onComplete)
     assert(owner and owner.GetAlpha and owner.SetAlpha, 'Animations.FadeTo requires a frame')
     assert(type(targetAlpha) == 'number', 'targetAlpha must be a number')
 
-    targetAlpha = math.max(0, math.min(1, targetAlpha))
     local startAlpha = owner:GetAlpha()
-    if math.abs(startAlpha - targetAlpha) < 0.001 then
-        owner:SetAlpha(targetAlpha)
-        if onComplete then onComplete() end
-        return nil
+    local restricted = isSecret(startAlpha) or isSecret(targetAlpha)
+    if not restricted then
+        targetAlpha = math.max(0, math.min(1, targetAlpha))
+        if math.abs(startAlpha - targetAlpha) < 0.001 then
+            owner:SetAlpha(targetAlpha)
+            if onComplete then onComplete() end
+            return nil
+        end
     end
 
     return Animations.Progress(owner, duration, Animations.Smoothstep, function(progress)
-        owner:SetAlpha(startAlpha + (targetAlpha - startAlpha) * progress)
+        if restricted then
+            owner:SetAlpha(interpolateRestrictedVisibility(startAlpha, targetAlpha, progress))
+        else
+            owner:SetAlpha(startAlpha + (targetAlpha - startAlpha) * progress)
+        end
     end, function()
         owner:SetAlpha(targetAlpha)
         if onComplete then onComplete() end

@@ -1,13 +1,15 @@
 local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
-local unitFrames = addon:NewModule('UnitFrames')
+local unitFrames = addon:NewModule('UnitFrames', 'AceEvent-3.0')
 local EditMode = addon.EditMode
 local Identity = addon.UnitFrameIdentity
 local registerEvent = addon.Utils.RegisterEventIfValid
+local setFrameSuppressed = addon.Utils.SetFrameSuppressed
 
 local PLAYER_POSITION = { point = 'BOTTOMLEFT', x = 32, y = 40 }
 local PLAYER_PARTY_VISIBILITY = '[group:raid] hide; [group:party] show; hide'
 local TARGET_POSITION = { point = 'TOP', x = 0, y = -32 }
+local RAID_CURSOR_IGNORE = 'couchmode-raid-cursor-ignore'
 
 local function db()
     return addon.db.profile.unitFrames
@@ -29,6 +31,72 @@ pendingProtectedState:SetScript('OnEvent', function(frame, event)
     frame:UnregisterEvent(event)
     unitFrames:ApplyProtectedState()
 end)
+
+local playerMouseInput
+local function suppressBlizzardPlayer(suppressed)
+    local player = PlayerFrame
+    if not player then return end
+
+    local ignore = suppressed and true or nil
+    if _G.ConsolePort and player:GetAttribute(RAID_CURSOR_IGNORE) ~= ignore then
+        player:SetAttribute(RAID_CURSOR_IGNORE, ignore)
+    end
+
+    -- Keep native frames attached to the player, such as the cast bar and pet frame, independent.
+    if not player.PlayerFrameContainer or not player.PlayerFrameContent or not player.SetMouseClickEnabled then
+        setFrameSuppressed(player, suppressed)
+        return
+    end
+    setFrameSuppressed(player.PlayerFrameContainer, suppressed)
+    setFrameSuppressed(player.PlayerFrameContent, suppressed)
+    if suppressed and not playerMouseInput then
+        playerMouseInput = { clicks = player:IsMouseClickEnabled(), motion = player:IsMouseMotionEnabled() }
+        player:SetMouseClickEnabled(false)
+        player:SetMouseMotionEnabled(false)
+    elseif not suppressed and playerMouseInput then
+        player:SetMouseClickEnabled(playerMouseInput.clicks)
+        player:SetMouseMotionEnabled(playerMouseInput.motion)
+        playerMouseInput = nil
+    end
+end
+
+function unitFrames:ApplyBlizzardVisibility()
+    if InCombatLockdown() then
+        registerEvent(pendingProtectedState, 'PLAYER_REGEN_ENABLED')
+        return
+    end
+    local enabled = self:IsEnabled()
+    suppressBlizzardPlayer(enabled and (self:GetShowPlayer() or (IsInGroup() and not IsInRaid())))
+    setFrameSuppressed(TargetFrame, enabled and db().enabled)
+end
+
+function unitFrames:RegisterConsolePortPlayer()
+    local cursor = _G.ConsolePortRaidCursor
+    if not cursor or not cursor.AddFrame or self.consolePortCursor == cursor then return end
+
+    local env = cursor.Env
+    if cursor.CreateEnvironment and env and type(env.FilterNode) == 'string' and type(env.SetAnyNode) == 'string' then
+        -- Raid Cursor scans visible unit buttons and can reuse its previous selection.
+        cursor:CreateEnvironment({
+            FilterNode = ([[
+                if node:GetAttribute(%q) then return end
+            ]]):format(RAID_CURSOR_IGNORE) .. env.FilterNode,
+            SetAnyNode = ([[
+                if oldnode and oldnode:GetAttribute(%q) then oldnode = nil end
+                if curnode and curnode:GetAttribute(%q) then curnode = nil end
+            ]]):format(RAID_CURSOR_IGNORE, RAID_CURSOR_IGNORE) .. env.SetAnyNode,
+        })
+    end
+
+    cursor:AddFrame(self.player)
+    self.consolePortCursor = cursor
+end
+
+function unitFrames:OnConsolePortLoaded(_, name)
+    if name ~= 'ConsolePort_Target' then return end
+    self:UnregisterEvent('ADDON_LOADED')
+    self:ApplyProtectedState()
+end
 
 local function registerPosition(frame, key, default, label)
     local function applyPosition(layoutName)
@@ -67,11 +135,17 @@ function unitFrames:CreateUI()
     self.editing = EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive()
     EditMode:RegisterCallback('enter', function()
         self.editing = true
-        if self:IsEnabled() then self:RefreshTarget() end
+        if self:IsEnabled() then
+            self.player:UpdateFade()
+            self:RefreshTarget()
+        end
     end)
     EditMode:RegisterCallback('exit', function()
         self.editing = false
-        if self:IsEnabled() then self:RefreshTarget() end
+        if self:IsEnabled() then
+            self.player:UpdateFade()
+            self:RefreshTarget()
+        end
     end)
 end
 
@@ -102,10 +176,16 @@ function unitFrames:OnInitialize()
 end
 
 function unitFrames:OnEnable()
+    registerEvent(self, 'PLAYER_ENTERING_WORLD', 'ApplyBlizzardVisibility')
+    registerEvent(self, 'GROUP_ROSTER_UPDATE', 'ApplyBlizzardVisibility')
+    if _G.ConsolePort and not _G.ConsolePortRaidCursor then
+        registerEvent(self, 'ADDON_LOADED', 'OnConsolePortLoaded')
+    end
     self:ApplyProtectedState()
 end
 
 function unitFrames:OnDisable()
+    self:UnregisterAllEvents()
     self.preview = false
     self:ApplyProtectedState()
 end
@@ -134,7 +214,10 @@ function unitFrames:ApplyProtectedState()
         self.target:RefreshLayout()
     end
     self:ApplyPlayerVisibility()
+    self.player:UpdateFade()
     self:RefreshTarget()
+    self:ApplyBlizzardVisibility()
+    if enabled then self:RegisterConsolePortPlayer() end
 end
 
 function unitFrames:GetDefaults()
@@ -142,6 +225,7 @@ function unitFrames:GetDefaults()
         unitFrames = {
             enabled = false,
             flipPlayerBars = false,
+            playerFade = { enabled = false },
             nameFont = 'default',
             nameFontScale = 1,
             playerPositions = {},
@@ -208,6 +292,15 @@ function unitFrames:GetOptions()
                         set = function(_, value)
                             db().flipPlayerBars = value
                             unitFrames:ApplyProtectedState()
+                        end,
+                    },
+                    fadeOut = {
+                        name = 'Fade Out', type = 'toggle', order = 3,
+                        desc = 'Fade out of combat when health and mana are full. Characters without mana only need full health. The frame stays visible in combat and in instances.',
+                        get = function() return db().playerFade.enabled end,
+                        set = function(_, value)
+                            db().playerFade.enabled = value
+                            if unitFrames.player then unitFrames.player:UpdateFade() end
                         end,
                     },
                 },

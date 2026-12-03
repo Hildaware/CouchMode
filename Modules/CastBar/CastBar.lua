@@ -23,25 +23,6 @@ local ANCHOR_POINTS = {
 local function ring() return addon:GetModule('CastRing') --[[@as CastRing]] end
 local function bar() return addon:GetModule('PlayerCastBar') --[[@as PlayerCastBar]] end
 
-local suppressedCastBars = {}
-
-local function suppressBlizzardCastBar(frame)
-    if not frame then return end
-    if not suppressedCastBars[frame] then
-        frame:HookScript('OnShow', function(self) self:Hide() end)
-        suppressedCastBars[frame] = true
-    end
-    frame:Hide()
-end
-
-function castBar:OnEnable()
-    if addon.db.profile.castRing.hideBlizzardCastBar then
-        -- The setting applies to the default player bar independently of Cast Ring.
-        suppressBlizzardCastBar(_G.PlayerCastingBarFrame)
-        suppressBlizzardCastBar(_G.CastingBarFrame)
-    end
-end
-
 function castBar:GetDefaults()
     return {
         castRing = {
@@ -51,7 +32,6 @@ function castBar:GetDefaults()
             yPos                = -150,
             locked              = false,
             positions           = {},
-            hideBlizzardCastBar = false,
             showIcon            = true,
             showSpellName       = true,
             showTimer           = true,
@@ -91,27 +71,11 @@ function castBar:GetDefaults()
     }
 end
 
-function castBar:GetPlayerBarGeneralOptions()
-    return {
-        hideBlizzardCastBar = {
-            name = 'Cast Bar',
-            desc = 'Hide the default Blizzard casting bar. Changes take effect after reloading the UI.',
-            type = 'toggle',
-            order = 2,
-            get = function() return addon.db.profile.castRing.hideBlizzardCastBar end,
-            set = function(_, value)
-                addon:GetModule('Options'):SetReloadRequiredOption(
-                    addon.db.profile.castRing, 'hideBlizzardCastBar', value, 'Cast Bar')
-            end,
-        },
-    }
-end
-
 function castBar:GetOptions()
     local group = {
         name        = 'Cast',
         type        = 'group',
-        order       = 3,
+        order       = 0,
         childGroups = 'tab',
         args        = {
 

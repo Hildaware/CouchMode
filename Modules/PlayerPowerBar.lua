@@ -224,6 +224,7 @@ end
 function powerBar:GetDefaults()
     return {
         playerPowerBar = addon.StatusBarBase.GetBaseDefaults({
+            enabled = false,
             yPos = -200,
             barColor = { r = 1.0, g = 0.49, b = 0.04, a = 1.0 },
             useClassColor = false,
