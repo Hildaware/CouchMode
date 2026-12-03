@@ -9,8 +9,8 @@ local party = addon:NewModule('Party', 'AceEvent-3.0')
 ---@cast party +AceEvent-3.0
 
 local MEMBER_UNITS = { 'party1', 'party2', 'party3', 'party4' }
-local ROW_HEIGHT = 88
-local ROW_GAP = 10
+local ROW_HEIGHT = 80
+local ROW_GAP = 6
 local ROW_STEP = ROW_HEIGHT + ROW_GAP
 local STACK_SPAN = (#MEMBER_UNITS - 1) * ROW_STEP
 local DEFAULT_WIDTH = 430
