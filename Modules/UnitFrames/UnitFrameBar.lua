@@ -9,13 +9,19 @@ local BarMixin = {}
 
 local HEALTH_FILL = {
     atlas = 'Skillbar_Fill_Flipbook_Research', columns = 2, frameHeight = 34, duration = 1.0, looping = 'BOUNCE',
-    leftCropPixels = 3,
+    leftCropPixels = 3, rightCropPixels = 3, blendTiles = true,
 }
 local MANA_FILL = { atlas = 'Skillbar_Fill_Flipbook_Fishing', columns = 2, frameHeight = 34, leftCropPixels = 2 }
 local POWER_FILL = { atlas = 'Skillbar_Fill_Flipbook_Blacksmithing', columns = 2, frameHeight = 34, leftCropPixels = 4 }
 local FLAT_BAR_TEXTURE = 'Interface\\Buttons\\WHITE8X8'
 local FILL_LOOP_DURATION = 4.0
 local FILL_OVERLAY_OPACITY = 0.4
+-- The blend masks feather one quarter of the tile and are balanced for this overlay opacity.
+local TILE_BLEND_FRACTION = 0.25
+local TILE_BLEND_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\UnitBarTileBlend'
+local TILE_BLEND_START = TILE_BLEND_TEXTURE .. 'Start.tga'
+local TILE_BLEND_MIDDLE = TILE_BLEND_TEXTURE .. 'Middle.tga'
+local TILE_BLEND_END = TILE_BLEND_TEXTURE .. 'End.tga'
 local TRACK_GLOW_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\UnitBarGlow.tga'
 local TRACK_GLOW_INSET_PIXELS = 3
 local TRACK_GLOW_PIXELS = 10
@@ -132,11 +138,14 @@ local function createFlipbookFill(frame, art)
     local function layoutTiles()
         local width, height = bar:GetSize()
         if width <= 0 or height <= 0 then return end
+        local artPixel = height / frameHeight
         local textureWidth = height * frameAspect
-        local tileWidth = textureWidth - art.leftCropPixels * height / frameHeight
+        local leftCrop = art.leftCropPixels * artPixel
+        local rightCrop = (art.rightCropPixels or 0) * artPixel
+        local pixel = Bar.ScreenPixel(bar)
+        local tileWidth = math.floor((textureWidth - leftCrop - rightCrop) / pixel) * pixel
         if tileWidth <= 0 then return end
-        local overlap = math.min(Bar.ScreenPixel(bar), tileWidth / 2)
-        local tileStep = tileWidth - overlap
+        local tileStep = art.blendTiles and tileWidth * (1 - TILE_BLEND_FRACTION) or tileWidth
         local tileCount = 1 + math.ceil(math.max(0, width - tileWidth) / tileStep)
         local needsTiles = tileCount > #tiles
 
@@ -146,11 +155,20 @@ local function createFlipbookFill(frame, art)
                 local tile = CreateFrame('Frame', nil, clip)
                 tile:SetClipsChildren(true)
                 local texture = tile:CreateTexture(nil, 'ARTWORK')
-                texture:SetPoint('RIGHT', tile, 'RIGHT')
                 texture:SetAtlas(art.atlas)
                 texture:SetDesaturated(true)
                 texture:SetAlpha(FILL_OVERLAY_OPACITY)
+                texture:SetSnapToPixelGrid(false)
+                texture:SetTexelSnappingBias(0)
                 frame:ApplyBarMask(texture)
+                if art.blendTiles then
+                    local blendMask = tile:CreateMaskTexture()
+                    blendMask:SetAllPoints(tile)
+                    blendMask:SetSnapToPixelGrid(false)
+                    blendMask:SetTexelSnappingBias(0)
+                    texture:AddMaskTexture(blendMask)
+                    tile.blendMask = blendMask
+                end
                 if fill.color then texture:SetVertexColor(unpack(fill.color)) end
                 tile.texture = texture
                 tiles[index] = tile
@@ -167,12 +185,28 @@ local function createFlipbookFill(frame, art)
             end
         end
 
-        -- Each tile crops its left edge; the outer clip follows the bar value.
+        -- Crop only the repeated art. The outer clip still follows the native fill.
         for index, tile in ipairs(tiles) do
             tile:ClearAllPoints()
             tile:SetPoint('LEFT', bar, 'LEFT', (index - 1) * tileStep, 0)
             tile:SetSize(tileWidth, height)
+            tile.texture:ClearAllPoints()
+            tile.texture:SetPoint('LEFT', tile, 'LEFT', -leftCrop, 0)
             tile.texture:SetSize(textureWidth, height)
+            if tile.blendMask and index <= tileCount then
+                local blendTexture = TILE_BLEND_MIDDLE
+                if tileCount == 1 then
+                    blendTexture = FLAT_BAR_TEXTURE
+                elseif index == 1 then
+                    blendTexture = TILE_BLEND_START
+                elseif index == tileCount then
+                    blendTexture = TILE_BLEND_END
+                end
+                if tile.blendTexture ~= blendTexture then
+                    tile.blendMask:SetTexture(blendTexture, 'CLAMP', 'CLAMP')
+                    tile.blendTexture = blendTexture
+                end
+            end
             tile:SetShown(index <= tileCount)
         end
 
@@ -304,7 +338,7 @@ end
 
 function BarMixin:ApplyBarMask(texture)
     if self.portraitMask then texture:AddMaskTexture(self.portraitMask) end
-    if self.endShape then texture:AddMaskTexture(self.endShape.mask) end
+    if self.endShape then self.endShape:ApplyMask(texture) end
 end
 
 function BarMixin:CreateContour(outset, r, g, b)

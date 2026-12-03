@@ -19,11 +19,12 @@ function Shape.ScreenPixel(frame)
         and PixelUtil.GetPixelToUIUnitFactor() / frame:GetEffectiveScale() or 1
 end
 
-local function setTile(texture, column, row, stretch)
+local function setTile(texture, column, row, stretch, mirror)
     local left = column * ATLAS_TILE + 1
     local right = stretch and left + 1 or left + ATLAS_TILE - 2
     local top = row * ATLAS_TILE + 1
     local bottom = top + ATLAS_TILE - 2
+    if mirror then left, right = right, left end
     texture:SetTexCoord(left / ATLAS_SIZE, right / ATLAS_SIZE, top / ATLAS_SIZE, bottom / ATLAS_SIZE)
 end
 
@@ -41,10 +42,17 @@ function ShapeMixin:GetDepth()
     return self.bar:GetHeight() * self.art.depth
 end
 
+function ShapeMixin:ApplyMask(texture)
+    texture:AddMaskTexture(self.mask)
+    if self.leftMask then texture:AddMaskTexture(self.leftMask) end
+end
+
 function ShapeMixin:Refresh()
     local bar = self.bar
     local height = bar:GetHeight()
     self.mask:SetSize(self:GetDepth(), height)
+    local leftWidth = self.leftMask and 2 or 1
+    if self.leftMask then self.leftMask:SetSize(height * KINDS.point.depth, height) end
 
     for _, contour in ipairs(self.contours) do
         local outset = contour.outset * Shape.ScreenPixel(bar)
@@ -54,11 +62,11 @@ function ShapeMixin:Refresh()
         local rightOutset = 2 * outset * self.art.depth
         contour.left:ClearAllPoints()
         contour.left:SetPoint('TOPLEFT', bar, 'TOPLEFT', -pad - outset, pad + outset)
-        contour.left:SetSize(artHeight, 2 * artHeight)
+        contour.left:SetSize(leftWidth * artHeight, 2 * artHeight)
         contour.right:ClearAllPoints()
         contour.right:SetPoint('TOPRIGHT', bar, 'TOPRIGHT', pad + rightOutset, pad + outset)
         contour.right:SetSize(2 * artHeight, 2 * artHeight)
-        contour.body:SetShown(bar:GetWidth() + outset + rightOutset > 2 * artHeight)
+        contour.body:SetShown(bar:GetWidth() + outset + rightOutset > (leftWidth + 1) * artHeight)
     end
 end
 
@@ -78,7 +86,11 @@ function ShapeMixin:AddContour(parent, layer, sublevel, outset, r, g, b)
     local left = createGlowTexture(parent, layer, sublevel, mask, r, g, b)
     local body = createGlowTexture(parent, layer, sublevel, mask, r, g, b)
     local right = createGlowTexture(parent, layer, sublevel, mask, r, g, b)
-    setTile(left, 0, 0)
+    if self.leftMask then
+        setTile(left, KINDS.point.x, KINDS.point.y, false, true)
+    else
+        setTile(left, 0, 0)
+    end
     -- The first columns of each end cap match the straight part of the track.
     setTile(body, 1, 0, true)
     setTile(right, self.art.x, self.art.y)
@@ -88,15 +100,25 @@ function ShapeMixin:AddContour(parent, layer, sublevel, outset, r, g, b)
     self:Refresh()
 end
 
+local function createMask(bar, side)
+    local mask = bar:CreateMaskTexture()
+    mask:SetPoint(side, bar, side)
+    mask:SetSnapToPixelGrid(false)
+    mask:SetTexelSnappingBias(0)
+    return mask
+end
+
 function Shape.Create(bar, portraitMask, kind)
     local shape = CreateFromMixins(ShapeMixin)
     shape.bar = bar
     shape.portraitMask = portraitMask
     shape.contours = {}
-    shape.mask = bar:CreateMaskTexture()
-    shape.mask:SetPoint('RIGHT', bar, 'RIGHT')
-    shape.mask:SetSnapToPixelGrid(false)
-    shape.mask:SetTexelSnappingBias(0)
+    shape.mask = createMask(bar, 'RIGHT')
+    if kind == 'doublePoint' then
+        shape.leftMask = createMask(bar, 'LEFT')
+        shape.leftMask:SetTexture(MEDIA .. 'LeftPointMask.tga', 'CLAMP', 'CLAMP')
+        kind = 'point'
+    end
     shape:SetKind(kind)
     return shape
 end
