@@ -153,6 +153,7 @@ local function createPlayerFrame()
 
     local playerMenu = PlayerFrame and PlayerFrame:GetAttribute('menu-function')
     SecureUnitButton_OnLoad(player, 'player', playerMenu or openPlayerMenu)
+    addon.UnitFrameMarkerMenu.Attach(player)
 
     local identity = Identity.CreatePortrait(player, Identity.PortraitSize)
     player.identity = identity

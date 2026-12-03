@@ -50,6 +50,11 @@ end
 
 function unitFrames:RefreshTarget()
     self.target:SetState(self:IsEnabled() and db().enabled, self.preview, self.editing)
+    if InCombatLockdown() then
+        registerEvent(pendingProtectedState, 'PLAYER_REGEN_ENABLED')
+    else
+        self.target:ApplyMenuVisibility()
+    end
 end
 
 function unitFrames:CreateUI()
@@ -103,7 +108,6 @@ function unitFrames:OnDisable()
     self.preview = false
     if self.player then
         self.player:SetPreview(false)
-        self:RefreshTarget()
     end
     self:ApplyProtectedState()
 end
@@ -114,7 +118,10 @@ function unitFrames:ApplyProtectedState()
         return
     end
     if not self:IsEnabled() then
-        if self.player then self:ApplyPlayerVisibility() end
+        if self.player then
+            self:ApplyPlayerVisibility()
+            self:RefreshTarget()
+        end
         return
     end
 

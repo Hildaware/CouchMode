@@ -2,13 +2,23 @@ local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local Bar = addon.UnitFrameBar
 local Identity = addon.UnitFrameIdentity
+local Auras = addon.UnitFrameAuras
+local Animations = addon.Animations
 local isSecret = addon.Utils.IsSecretValue
 local registerEvent = addon.Utils.RegisterEventIfValid
 
 local FRIENDLY_HEALTH = { 0.2, 0.8, 0.2 }
 local HOSTILE_HEALTH = { 0.9, 0.23, 0.16 }
 local NEUTRAL_HEALTH = { 0.95, 0.72, 0.25 }
-local CAST_COLOR = { 0.95, 0.63, 0.16 }
+local DEFAULT_LEVEL_COLOR = { r = 1, g = 0.82, b = 0 }
+local TARGET_WIDTH = 368
+local HEALTH_TOP_OFFSET = 28
+local HEALTH_HEIGHT = 13
+local BASE_HEIGHT = HEALTH_TOP_OFFSET + HEALTH_HEIGHT
+local AURA_INSET = 8
+local AURA_TOP_GAP = 6
+local FADE_DURATION = 0.25
+local TARGET_VISIBILITY = '[@target,exists] show; hide'
 
 local TargetFrameMixin = {}
 local EVENTS = {
@@ -21,17 +31,14 @@ local EVENTS = {
     UNIT_HEALTH = 'UpdateHealth',
     UNIT_MAXHEALTH = 'UpdateHealth',
     UNIT_NAME_UPDATE = 'UpdateIdentity',
-    UNIT_LEVEL = 'UpdateIdentity',
+    UNIT_LEVEL = 'UpdateLevel',
+    PLAYER_LEVEL_UP = 'UpdateLevel',
     UNIT_FACTION = 'UpdateReaction',
+    UNIT_FLAGS = 'UpdateNameColor',
+    UNIT_CLASSIFICATION_CHANGED = 'UpdateNameColor',
+    UNIT_AURA = 'UpdateAuras',
+    RAID_TARGET_UPDATE = 'UpdateRaidMarker',
 }
-local CAST_EVENTS = {
-    'UNIT_SPELLCAST_START', 'UNIT_SPELLCAST_DELAYED', 'UNIT_SPELLCAST_STOP',
-    'UNIT_SPELLCAST_FAILED', 'UNIT_SPELLCAST_INTERRUPTED',
-    'UNIT_SPELLCAST_CHANNEL_START', 'UNIT_SPELLCAST_CHANNEL_UPDATE', 'UNIT_SPELLCAST_CHANNEL_STOP',
-    'UNIT_SPELLCAST_EMPOWER_START', 'UNIT_SPELLCAST_EMPOWER_UPDATE', 'UNIT_SPELLCAST_EMPOWER_STOP',
-}
-
-for _, event in ipairs(CAST_EVENTS) do EVENTS[event] = 'UpdateCast' end
 
 function TargetFrameMixin:UpdateHealth(_, unit)
     if isSecret(unit) or (unit and unit ~= 'target') or self.preview or not UnitExists('target') then return end
@@ -40,12 +47,47 @@ end
 
 function TargetFrameMixin:UpdateIdentity(_, unit)
     if isSecret(unit) or (unit and unit ~= 'target') or self.preview or not UnitExists('target') then return end
-    local name, level = UnitName('target'), UnitLevel('target')
+    local name = Identity.GetUnitName('target')
     if type(name) ~= 'string' then name = UNKNOWNOBJECT end
-    if not isSecret(level) and level and level > 0 then
-        self.name:SetFormattedText('%s  %d', name, level)
-    else
-        self.name:SetText(name)
+    addon.Utils.SetUnitNameText(self.name, name)
+end
+
+function TargetFrameMixin:UpdateNameColor(_, unit)
+    if isSecret(unit) or (unit and unit ~= 'target') or self.preview or not UnitExists('target') then return end
+    local color = addon.Utils.GetUnitNameColor('target')
+    self.name:SetTextColor(color.r, color.g, color.b)
+end
+
+local function getLevelColor(level)
+    if isSecret(level) or type(level) ~= 'number' or level <= 0 then return end
+    local canAttack = UnitCanAttack('player', 'target')
+    if isSecret(canAttack) or not canAttack then return DEFAULT_LEVEL_COLOR end
+
+    if C_PlayerInfo and C_PlayerInfo.GetContentDifficultyCreatureForPlayer and GetDifficultyColor then
+        local difficulty = C_PlayerInfo.GetContentDifficultyCreatureForPlayer('target')
+        if not isSecret(difficulty) and difficulty ~= nil then
+            return GetDifficultyColor(difficulty) or DEFAULT_LEVEL_COLOR
+        end
+    end
+    return GetCreatureDifficultyColor and GetCreatureDifficultyColor(level) or DEFAULT_LEVEL_COLOR
+end
+
+function TargetFrameMixin:UpdateLevel(event, unit)
+    if self.preview or not UnitExists('target') then return end
+    if event == 'UNIT_LEVEL' and (isSecret(unit) or (unit ~= 'target' and unit ~= 'player')) then return end
+    local level = (UnitEffectiveLevel or UnitLevel)('target')
+    self.levelBadge:SetLevel(level, getLevelColor(level))
+end
+
+function TargetFrameMixin:UpdateRaidMarker()
+    if self.preview or not UnitExists('target') or not GetRaidTargetIndex then return end
+    self.raidMarker:SetMarker(GetRaidTargetIndex('target'))
+end
+
+function TargetFrameMixin:UpdateAuras(event, unit)
+    if isSecret(unit) or (unit and unit ~= 'target') then return end
+    if self.enabled and not self.preview and UnitExists('target') then
+        Auras.Update(self.auras, event ~= 'UNIT_AURA')
     end
 end
 
@@ -62,98 +104,54 @@ function TargetFrameMixin:UpdateReaction(_, unit)
         end
     end
     self.health:SetBarColor(unpack(color))
+    self:UpdateNameColor()
+    self:UpdateLevel()
 end
 
--- Query the active cast after each spell event so a late event for an older
--- spell cannot clear a new cast. Retail timing can be restricted in combat.
-local function readTargetCast()
-    local name, _, _, startMS, endMS = UnitCastingInfo('target')
-    if type(name) == 'string' then
-        return name, startMS, endMS, false, UnitCastingDuration
-    end
-    local channelName, _, _, channelStartMS, channelEndMS, _, _, _, empowered = UnitChannelInfo('target')
-    if type(channelName) ~= 'string' then return end
-    if empowered == true and UnitEmpoweredChannelDuration then
-        return channelName, channelStartMS, channelEndMS, false, UnitEmpoweredChannelDuration
-    end
-    return channelName, channelStartMS, channelEndMS, empowered ~= true, UnitChannelDuration
-end
-
-function TargetFrameMixin:HideCast()
-    self.cast:Hide()
-    self.cast:SetScript('OnUpdate', nil)
-end
-
-function TargetFrameMixin:UpdateCast(_, unit)
-    if isSecret(unit) or (unit and unit ~= 'target') then return end
-    self:HideCast()
-    if self.preview or not UnitExists('target') then return end
-    local ok, name, startMS, endMS, channel, durationAPI = pcall(readTargetCast)
-    if not ok or type(name) ~= 'string' then return end
-
-    local cast = self.cast.bar
-    local direction = Enum and Enum.StatusBarTimerDirection
-    local timed = false
-    if cast.SetTimerDuration and direction and durationAPI then
-        local durationOK, duration = pcall(durationAPI, 'target')
-        if durationOK and not isSecret(duration) and duration then
-            timed = pcall(cast.SetTimerDuration, cast, duration, nil,
-                channel and direction.RemainingTime or direction.ElapsedTime)
+function TargetFrameMixin:SetContentShown(shown)
+    if self.contentShown == shown then return end
+    self.contentShown = shown
+    if self.fade then self.fade:Cancel() end
+    if shown then self.content:Show() end
+    self.fade = Animations.FadeTo(self.content, shown and 1 or 0, FADE_DURATION, function()
+        self.fade = nil
+        if not shown then
+            self.content:Hide()
+            Auras.Clear(self.auras)
+            self.levelBadge:SetLevel(nil)
+            self.raidMarker:SetMarker(nil)
         end
-    end
-
-    -- Older clients can supply public timestamps without a duration object.
-    if not timed then
-        if isSecret(startMS) or isSecret(endMS) or not startMS or not endMS then return end
-        local startTime, endTime = startMS / 1000, endMS / 1000
-        local duration = endTime - startTime
-        local now = GetTime()
-        if duration <= 0 or now >= endTime then return end
-        cast:SetMinMaxValues(0, duration)
-        cast:SetValue(channel and endTime - now or now - startTime)
-        self.cast:SetScript('OnUpdate', function()
-            local now = GetTime()
-            if now >= endTime then
-                self:HideCast()
-            else
-                cast:SetValue(channel and endTime - now or now - startTime)
-            end
-        end)
-    end
-
-    self.castText:SetText(name)
-    self.cast:Show()
+    end)
 end
 
 function TargetFrameMixin:Refresh()
-    local enabled = self.enabled
-    local hasTarget = enabled and not self.preview and UnitExists('target')
-    self:SetShown(enabled and (hasTarget or self.editing == true or self.preview == true))
-    if not enabled then
-        self:HideCast()
-        self:UpdateAnimation()
-        return
-    end
-    self:UpdateCast()
+    local hasTarget = self.enabled and not self.preview and UnitExists('target')
+    local shown = self.enabled and (hasTarget or self.editing == true or self.preview == true) or false
     if hasTarget then
         self:UpdateIdentity()
         self:UpdateReaction()
         self:UpdateHealth()
-    elseif self.editing or self.preview then
-        self.name:SetText(TARGET)
+        self:UpdateAuras()
+        self:UpdateRaidMarker()
+    elseif shown then
+        Auras.Clear(self.auras)
+        self.levelBadge:SetLevel(nil)
+        self.raidMarker:SetMarker(nil)
+        addon.Utils.SetUnitNameText(self.name, TARGET)
+        self.name:SetTextColor(1, 0.93, 0.8)
         self.health:SetBarColor(unpack(HOSTILE_HEALTH))
         self.health:SetBarValue(63, 100)
     end
+    self:SetContentShown(shown)
     self:UpdateAnimation()
 end
 
 function TargetFrameMixin:UpdateAnimation()
-    self.health:SetAnimated((InCombatLockdown() or self.preview) and self:IsShown())
+    self.health:SetAnimated(self.contentShown and (InCombatLockdown() or self.preview))
 end
 
 function TargetFrameMixin:RefreshLayout()
     self.health:RefreshArtwork()
-    self.cast:RefreshArtwork()
 end
 
 function TargetFrameMixin:RefreshAll()
@@ -173,31 +171,90 @@ function TargetFrameMixin:SetState(enabled, preview, editing)
     self:Refresh()
 end
 
+function TargetFrameMixin:ApplyMenuVisibility()
+    local rule
+    if self.enabled then
+        if self.editing then
+            rule = 'show'
+        elseif not self.preview then
+            rule = TARGET_VISIBILITY
+        end
+    end
+    if self.menuVisibility == rule then return end
+    if self.menuVisibility then UnregisterStateDriver(self, 'visibility') end
+    self:EnableMouse(rule == TARGET_VISIBILITY)
+    if rule then
+        RegisterStateDriver(self, 'visibility', rule)
+    else
+        self:Hide()
+    end
+    self.menuVisibility = rule
+end
+
+local function openTargetMenu(frame)
+    if UnitPopup_OpenMenu then
+        UnitPopup_OpenMenu('TARGET', { ownerFrame = frame, unit = 'target', fromTargetFrame = true })
+    end
+end
+
 local function createTargetFrame()
-    local target = CreateFrame('Frame', nil, UIParent)
+    local target = CreateFrame('Button', nil, UIParent, 'SecureUnitButtonTemplate')
     Mixin(target, TargetFrameMixin)
+    target.unit = 'target'
     target:Hide()
-    target:SetSize(368, 65)
+    target:SetSize(TARGET_WIDTH, BASE_HEIGHT)
     target:SetFrameStrata('MEDIUM')
     target:SetClampedToScreen(true)
     target:EnableMouse(false)
+    local targetMenu = TargetFrame and TargetFrame:GetAttribute('menu-function')
+    SecureUnitButton_OnLoad(target, 'target', targetMenu or TargetFrame_OpenMenu or openTargetMenu)
     target:SetScript('OnEvent', function(self, event, unit)
         self[EVENTS[event]](self, event, unit)
     end)
 
-    target.name = Identity.CreateLabel(target, 22)
-    target.name:SetPoint('TOPLEFT', target, 'TOPLEFT', 4, 0)
-    target.name:SetPoint('TOPRIGHT', target, 'TOPRIGHT', -4, 0)
-    target.health = Bar.Create(target, 368, 13, 'health')
-    target.health:SetPoint('TOP', target, 'TOP', 0, -28)
+    -- Keep the artwork visible while the secure button is hidden by its state driver.
+    local content = CreateFrame('Frame', nil, UIParent)
+    content:SetAllPoints(target)
+    content:SetFrameStrata(target:GetFrameStrata())
+    content:SetFrameLevel(target:GetFrameLevel())
+    content:SetAlpha(0)
+    content:Hide()
+    target.content = content
+    target.contentShown = false
+
+    target.name = Identity.CreateLabel(content, 22)
+    target.name:SetPoint('TOPLEFT', content, 'TOPLEFT', 4, 0)
+    target.name:SetPoint('TOPRIGHT', content, 'TOPRIGHT', -4, 0)
+    target.name:SetJustifyH('CENTER')
+    addon.Utils.apply_font_shadow(target.name)
+    target.health = Bar.Create(content, TARGET_WIDTH, HEALTH_HEIGHT, 'health', nil, 'doublePoint')
+    target.health:SetPoint('TOP', content, 'TOP', 0, -HEALTH_TOP_OFFSET)
     target.health:SetBarColor(unpack(HOSTILE_HEALTH))
-    target.cast = Bar.Create(target, 152, 9)
-    target.cast.bar:SetStatusBarColor(unpack(CAST_COLOR))
-    target.cast:SetPoint('TOPLEFT', target.health, 'BOTTOMLEFT', 58, -8)
-    target.castText = Identity.CreateLabel(target.cast, 15)
-    target.castText:SetPoint('LEFT', target.cast, 'RIGHT', 8, 0)
-    target.castText:SetPoint('RIGHT', target, 'RIGHT', -4, 0)
-    target.castText:SetJustifyH('LEFT')
+    local badgeInset = target.health:GetEndDepth() + 10
+    local badgeLevel = target.health.bar:GetFrameLevel() + 3
+    target.levelBadge = Identity.CreateLevelBadge(target.health, 'TOPLEFT')
+    target.levelBadge:ClearAllPoints()
+    target.levelBadge:SetPoint('CENTER', target.health, 'TOPLEFT', badgeInset, 0)
+    target.levelBadge:SetFrameLevel(badgeLevel)
+    target.raidMarker = Identity.CreateRaidMarkerBadge(target.health, 'TOPRIGHT')
+    target.raidMarker:ClearAllPoints()
+    target.raidMarker:SetPoint('CENTER', target.health, 'TOPRIGHT', -badgeInset, 0)
+    target.raidMarker:SetFrameLevel(badgeLevel)
+
+    local auras = CreateFrame('Frame', nil, content)
+    auras:SetAllPoints(content)
+    auras.unit = 'target'
+    Auras.Create(auras, false, {
+        width = target.health:GetWidth() - 2 * AURA_INSET,
+        buffs = { 'HELPFUL' },
+        debuffs = { 'HARMFUL' },
+    })
+    target.auras = auras
+    local auraHeight = Auras.AnchorBelow(auras, target.health, AURA_INSET, AURA_TOP_GAP)
+    target:SetHeight(BASE_HEIGHT + auraHeight)
+    target:SetHitRectInsets(0, 0, 0, auraHeight)
+    addon.UnitFrameMarkerMenu.Attach(target)
+
     return target
 end
 

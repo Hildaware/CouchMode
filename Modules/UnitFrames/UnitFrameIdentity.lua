@@ -72,10 +72,55 @@ local function createBadge(parent, point, size)
     return badge
 end
 
-function Portrait:SetLevel(level)
+local function setBadgeLevel(badge, level, color)
     local show = not isSecret(level) and type(level) == 'number' and level > 0
-    self.levelBadge:SetShown(show)
-    if show then self.levelText:SetFormattedText('%d', level) end
+    badge:SetShown(show)
+    if show then
+        badge.text:SetFormattedText('%d', level)
+        if color then badge.text:SetTextColor(color.r, color.g, color.b) end
+    end
+end
+
+function Identity.CreateLevelBadge(parent, point)
+    local badge = createBadge(parent, point, 21)
+    local face = badge:CreateTexture(nil, 'ARTWORK')
+    face:SetAtlas('CircleMask')
+    face:SetSize(17, 17)
+    face:SetPoint('CENTER')
+    face:SetVertexColor(0.19, 0.19, 0.21)
+
+    local text = Identity.CreateLabel(badge, 9)
+    text:SetJustifyH('CENTER')
+    text:SetJustifyV('MIDDLE')
+    local pixel = Bar.ScreenPixel(badge)
+    text:SetPoint('CENTER', badge, 'CENTER', pixel, -pixel)
+    badge.text = text
+    badge.SetLevel = setBadgeLevel
+    return badge
+end
+
+local function setBadgeMarker(badge, index)
+    local show = SetRaidTargetIconTexture and type(index) == 'number'
+        and (isSecret(index) or (index >= 1 and index <= 8))
+    if show then SetRaidTargetIconTexture(badge.icon, index) end
+    badge:SetShown(not not show)
+end
+
+function Identity.CreateRaidMarkerBadge(parent, point)
+    local badge = CreateFrame('Frame', nil, parent)
+    badge:SetSize(16, 16)
+    badge:SetPoint(point, parent, point)
+    badge:Hide()
+    local icon = badge:CreateTexture(nil, 'ARTWORK')
+    icon:SetTexture('Interface\\TargetingFrame\\UI-RaidTargetingIcons')
+    icon:SetAllPoints()
+    badge.icon = icon
+    badge.SetMarker = setBadgeMarker
+    return badge
+end
+
+function Portrait:SetLevel(level)
+    self.levelBadge:SetLevel(level)
 end
 
 function Portrait:SetSpec(icon, class)
@@ -163,17 +208,7 @@ function Identity.CreatePortrait(parent, size)
     badges:EnableMouse(false)
     portrait.badges = badges
 
-    portrait.levelBadge = createBadge(badges, 'BOTTOMLEFT', 21)
-    local levelFace = portrait.levelBadge:CreateTexture(nil, 'ARTWORK')
-    levelFace:SetAtlas('CircleMask')
-    levelFace:SetSize(17, 17)
-    levelFace:SetPoint('CENTER')
-    levelFace:SetVertexColor(0.19, 0.19, 0.21)
-    portrait.levelText = Identity.CreateLabel(portrait.levelBadge, 9)
-    portrait.levelText:SetJustifyH('CENTER')
-    portrait.levelText:SetJustifyV('MIDDLE')
-    local pixel = Bar.ScreenPixel(portrait.levelBadge)
-    portrait.levelText:SetPoint('CENTER', portrait.levelBadge, 'CENTER', pixel, -pixel)
+    portrait.levelBadge = Identity.CreateLevelBadge(badges, 'BOTTOMLEFT')
 
     portrait.specBadge = createBadge(badges, 'TOPRIGHT', 22)
     portrait.specIcon = portrait.specBadge:CreateTexture(nil, 'ARTWORK')

@@ -124,6 +124,47 @@ function addon.Utils.hexColor(r, g, b)
     return string.format("|cFF%02X%02X%02X", r * 255, g * 255, b * 255)
 end
 
+local TAP_DENIED_NAME_COLOR = { r = 128 / 255, g = 128 / 255, b = 128 / 255 }
+local RARE_NAME_COLOR = { r = 1, g = 210 / 255, b = 0 }
+local DEFAULT_NAME_COLOR = { r = 1, g = 1, b = 1 }
+
+function addon.Utils.GetUnitClassColor(unit)
+    local _, class = UnitClass(unit)
+    if not addon.Utils.IsSecretValue(class) then
+        return class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    end
+    if not C_ClassColor or not C_ClassColor.GetClassColor then return end
+
+    -- The native lookup accepts a secret token. Its RGB values can go straight to a widget.
+    local ok, color = pcall(C_ClassColor.GetClassColor, class)
+    if ok and not addon.Utils.IsSecretValue(color) then return color end
+end
+
+function addon.Utils.IsUnitTapDenied(unit)
+    return UnitIsTapDenied and not UnitIsPlayer(unit) and UnitCanAttack("player", unit) and UnitIsTapDenied(unit)
+end
+
+function addon.Utils.GetUnitNameColor(unit)
+    if UnitIsPlayer(unit) then
+        local color = addon.Utils.GetUnitClassColor(unit)
+        if color then return color end
+    else
+        if addon.Utils.IsUnitTapDenied(unit) then return TAP_DENIED_NAME_COLOR end
+        local classification = UnitClassification(unit)
+        if not addon.Utils.IsSecretValue(classification) and (classification == "rare" or classification == "rareelite") then
+            return RARE_NAME_COLOR
+        end
+    end
+    local reaction = UnitReaction(unit, "player")
+    local color = not addon.Utils.IsSecretValue(reaction) and reaction and FACTION_BAR_COLORS and FACTION_BAR_COLORS[reaction]
+    return color or DEFAULT_NAME_COLOR
+end
+
+function addon.Utils.SetUnitNameText(fontString, text)
+    if fontString.ClearText and addon.Utils.IsSecretValue(fontString:GetText()) then fontString:ClearText() end
+    fontString:SetText(text)
+end
+
 --- Splits a player's PvP display name into a title prefix, character name, and title suffix.
 --- Forever adds surnames to the display name, so the text between the base name and a
 --- comma-delimited title remains part of the character name.

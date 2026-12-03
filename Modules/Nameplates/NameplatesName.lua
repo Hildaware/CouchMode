@@ -7,12 +7,12 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
 local nameplates = addon:GetModule('Nameplates')
 local Animations = addon.Animations
 local isSecret = addon.Utils.IsSecretValue
+local isTapDenied = addon.Utils.IsUnitTapDenied
+local setNameText = addon.Utils.SetUnitNameText
 
 --#region ── Name colors ──────────────────────────────────────────────────────
 
 local COLOR_END = "|r"
-local COLOR_RARE = "|cFFFFD200"
-local COLOR_TAP_DENIED = "|cFF808080"
 local titleColorCache
 
 local hexColor = addon.Utils.hexColor
@@ -25,15 +25,7 @@ local function titleColor()
     return titleColorCache
 end
 
-function nameplates.getPlayerClassColor(unit)
-    local _, class = UnitClass(unit)
-    if not isSecret(class) then return class and RAID_CLASS_COLORS[class] end
-    if not C_ClassColor or not C_ClassColor.GetClassColor then return end
-
-    -- The native lookup accepts a secret token. Its RGB values can go straight to a widget.
-    local ok, color = pcall(C_ClassColor.GetClassColor, class)
-    if ok and not isSecret(color) then return color end
-end
+nameplates.getPlayerClassColor = addon.Utils.GetUnitClassColor
 
 local function nameColor(unit)
     if UnitIsPlayer(unit) then
@@ -46,13 +38,6 @@ local function nameColor(unit)
     local reaction = UnitReaction(unit, "player")
     local c = not isSecret(reaction) and reaction and FACTION_BAR_COLORS[reaction]
     return c and hexColor(c.r, c.g, c.b) or "|cFFFFFFFF"
-end
-
-local function isTapDenied(unit)
-    return not UnitIsPlayer(unit)
-        and UnitCanAttack("player", unit)
-        and UnitIsTapDenied
-        and UnitIsTapDenied(unit)
 end
 
 --#endregion
@@ -168,20 +153,14 @@ local function isInstancedPlayer(unit)
     return UnitIsPlayer(unit) and nameplates.isInInstance()
 end
 
-local function setNameText(fontString, text)
-    if fontString.ClearText and isSecret(fontString:GetText()) then fontString:ClearText() end
-    fontString:SetText(text)
-end
-
 function nameplates.applyName(f, unit, plateType)
     local PlateType = nameplates.PlateType
     local nameStr = UnitName(unit)
     if type(nameStr) ~= "string" then nameStr = "" end
 
-    local classification = UnitClassification(unit)
-    local isRare = classification == "rare" or classification == "rareelite"
-
     if plateType == PlateType.Full then
+        local classification = UnitClassification(unit)
+        local isRare = not isSecret(classification) and (classification == "rare" or classification == "rareelite")
         if isTapDenied(unit) then
             f.name:SetVertexColor(0.5, 0.5, 0.5)
         elseif nameplates.isSelected(unit) then
@@ -227,8 +206,8 @@ function nameplates.applyName(f, unit, plateType)
                 .. titleColor() .. postTitle .. COLOR_END
         end
     else
-        local nc = isTapDenied(unit) and COLOR_TAP_DENIED or (isRare and COLOR_RARE or nameColor(unit))
-        text = nc .. nameStr .. COLOR_END
+        local color = addon.Utils.GetUnitNameColor(unit)
+        text = hexColor(color.r, color.g, color.b) .. nameStr .. COLOR_END
     end
 
     f.name:SetVertexColor(1, 1, 1)
