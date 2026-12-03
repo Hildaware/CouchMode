@@ -25,6 +25,10 @@ function Identity.FitBarLabel(label, bar, maxSize)
     local font, _, flags = label:GetFont()
     local size = math.floor(bar:GetHeight() - 2 * Bar.ScreenPixel(bar))
     label:SetFont(font, math.min(maxSize, math.max(1, size)), flags)
+    local overlay = label:GetParent()
+    label:ClearAllPoints()
+    label:SetPoint('LEFT', overlay, 'LEFT', Identity.BarOverlap + 4, 0)
+    label:SetPoint('RIGHT', overlay, 'RIGHT', -bar:GetEndDepth() - 4, 0)
 end
 
 function Identity.CreateName(parent, bar, overlap)

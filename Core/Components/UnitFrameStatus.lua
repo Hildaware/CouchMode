@@ -59,36 +59,14 @@ local function makeIcon(parent, x, y)
     return icon
 end
 
-local function makeOutline(parent, topFrame, bottomFrame, mask, inset, r, g, b)
-    local outline = CreateFrame('Frame', nil, parent)
-    outline:SetPoint('TOPRIGHT', topFrame, 'TOPRIGHT', inset, inset)
-    outline:SetPoint('BOTTOMLEFT', bottomFrame, 'BOTTOMLEFT', -inset, -inset)
-    outline:EnableMouse(false)
-    for _, edge in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
-        local texture = outline:CreateTexture(nil, 'OVERLAY')
-        texture:SetColorTexture(r, g, b, 1)
-        texture:AddMaskTexture(mask)
-        if edge == 'TOP' or edge == 'BOTTOM' then
-            texture:SetHeight(1)
-            texture:SetPoint(edge .. 'LEFT')
-            texture:SetPoint(edge .. 'RIGHT')
-        else
-            texture:SetWidth(1)
-            texture:SetPoint('TOP' .. edge)
-            texture:SetPoint('BOTTOM' .. edge)
-        end
-    end
-    outline:SetAlpha(0)
-    return outline
-end
-
 function Status:UpdateTarget()
     local data = self.owner.previewData
     local selected = data and data.selected or false
     if not data and UnitIsUnit and UnitExists('target') then
         selected = UnitIsUnit(self.owner.unit, 'target')
     end
-    self.targetBorder:SetAlpha(booleanAlpha(selected, 1, 0))
+    local alpha = booleanAlpha(selected, 1, 0)
+    for _, border in ipairs(self.targetBorders) do border:SetAlpha(alpha) end
 end
 
 function Status:UpdateCenterIndicators()
@@ -314,10 +292,9 @@ function addon.UnitFrameStatus.GetHealthStatus(unit)
     end
 end
 
-function addon.UnitFrameStatus.Create(owner, selectionBounds)
+function addon.UnitFrameStatus.Create(owner)
     local health = owner.health
     local portrait = owner.identity.texture
-    local mask = owner.identity.cutout
     local frame = CreateFrame('Frame', nil, owner)
     Mixin(frame, Status)
     frame.owner = owner
@@ -357,9 +334,14 @@ function addon.UnitFrameStatus.Create(owner, selectionBounds)
     setArt(frame.resurrection.texture, 'RaidFrame-Icon-Rez', 'Interface\\Icons\\Spell_Holy_Resurrection')
     frame.resurrection.tooltip = RESURRECT or 'Resurrection'
     setArt(frame.phase.texture, 'RaidFrame-Icon-Phasing', 'Interface\\Icons\\Spell_Arcane_TeleportStormWind')
-    frame.targetBorder = makeOutline(frame, selectionBounds or health, selectionBounds or owner.power,
-        mask, 3, 0.3, 0.85, 1)
-    frame.threatBorder = makeOutline(frame, health, health, mask, 1, 1, 0.15, 0.1)
+    frame.targetBorders = {
+        health:CreateContour(2, 0.3, 0.85, 1),
+        owner.power:CreateContour(2, 0.3, 0.85, 1),
+    }
+    if owner.mana then
+        frame.targetBorders[3] = owner.mana:CreateContour(2, 0.3, 0.85, 1)
+    end
+    frame.threatBorder = health:CreateContour(0, 1, 0.15, 0.1)
     if C_CurveUtil and C_CurveUtil.CreateCurve and Enum and Enum.LuaCurveType then
         frame.threatCurve = C_CurveUtil.CreateCurve()
         frame.threatCurve:SetType(Enum.LuaCurveType.Step)

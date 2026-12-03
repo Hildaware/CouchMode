@@ -13,7 +13,6 @@ local BAR_LEFT = Identity.PortraitSize - Identity.BarOverlap
 local HEALTH_WIDTH = 226
 local HEALTH_TEXT_MAX_SIZE = 11
 local STATUS_TEXT_WIDTH = 76
-local RESOURCE_WIDTH_INSET_PIXELS = 60
 local FRIENDLY_HEALTH = { 0.2, 0.8, 0.2 }
 local DEFAULT_POWER_COLOR = { r = 0, g = 0.4, b = 1 }
 
@@ -81,30 +80,28 @@ local function openPlayerMenu(frame)
     end
 end
 
-local function resourceWidth(healthFrame)
-    local pixel = Bar.ScreenPixel(healthFrame)
-    local width = math.floor(healthFrame:GetWidth() / pixel + 0.5)
-    return math.max(1, width - RESOURCE_WIDTH_INSET_PIXELS) * pixel
-end
-
-function PlayerFrameMixin:ResizeResources()
-    local width, height = resourceWidth(self.health), Bar.GetResourceHeight(self.health)
-    self.mana:SetSize(width, height)
-    self.power:SetSize(width, height)
-end
-
 function PlayerFrameMixin:PositionResources()
     local pixel = Bar.ScreenPixel(self)
     local gap = Bar.GetResourceGap(self)
     local mana, power, health = self.mana, self.power, self.health
     local healthHeight = health:GetHeight()
+    local resourceHeight = Bar.GetResourceHeight(health)
+    local resourceStep = resourceHeight + gap
+    local showMana, showPower = mana:IsShown(), power:IsShown()
+    local endShape = self.barsFlipped and 'aboveHealth' or 'belowHealth'
+    mana:SetEndShape(endShape)
+    power:SetEndShape(endShape)
+    mana:SetSize(Bar.GetResourceWidth(health, gap), resourceHeight)
+    power:SetSize(Bar.GetResourceWidth(health, gap + (showMana and resourceStep or 0)), resourceHeight)
+    Identity.FitBarLabel(self.healthText, health, HEALTH_TEXT_MAX_SIZE)
+
     local stackHeight = healthHeight
-    if mana:IsShown() then stackHeight = stackHeight + gap + mana:GetHeight() end
-    if power:IsShown() then stackHeight = stackHeight + gap + power:GetHeight() end
+    if showMana then stackHeight = stackHeight + resourceStep end
+    if showPower then stackHeight = stackHeight + resourceStep end
 
     -- Reserve room for both resources so visibility changes keep the button in place.
     if not InCombatLockdown() then
-        local maxHalfHeight = (healthHeight + mana:GetHeight() + power:GetHeight()) / 2 + gap
+        local maxHalfHeight = healthHeight / 2 + resourceStep
         local radius = Identity.PortraitSize / 2
         self.centerY = math.max(Bar.GetGlowPadding(self) + maxHalfHeight, radius)
         self.portraitOffset = PORTRAIT_OFFSET_PIXELS * pixel
@@ -159,13 +156,14 @@ local function createPlayerFrame()
 
     local identity = Identity.CreatePortrait(player, Identity.PortraitSize)
     player.identity = identity
-    local health = Bar.Create(player, HEALTH_WIDTH, 14, 'health', identity.cutout)
+    local health = Bar.Create(player, HEALTH_WIDTH, 14, 'health', identity.cutout, 'point')
     player.health = health
     health:SetBarColor(unpack(FRIENDLY_HEALTH))
-    local width, height = resourceWidth(health), Bar.GetResourceHeight(health)
-    player.power = Bar.Create(player, width, height, 'power', identity.cutout)
+    local width = Bar.GetResourceWidth(health, Bar.GetResourceGap(player))
+    local height = Bar.GetResourceHeight(health)
+    player.power = Bar.Create(player, width, height, 'power', identity.cutout, 'belowHealth')
     player.power:Hide()
-    player.mana = Bar.Create(player, width, height, 'mana', identity.cutout)
+    player.mana = Bar.Create(player, width, height, 'mana', identity.cutout, 'belowHealth')
     player.mana:SetManaColor()
     player.mana:Hide()
     player.barStack = CreateFrame('Frame', nil, player)
@@ -182,8 +180,6 @@ local function createPlayerFrame()
     local healthOverlay = health:CreateOverlay()
     player.healthOverlay = healthOverlay
     player.healthText = Identity.CreateLabel(healthOverlay, HEALTH_TEXT_MAX_SIZE)
-    player.healthText:SetPoint('LEFT', healthOverlay, 'LEFT', Identity.BarOverlap + 4, 0)
-    player.healthText:SetPoint('RIGHT', healthOverlay, 'RIGHT', -4, 0)
     player.healthText:SetJustifyH('RIGHT')
     player.healthText:Hide()
     player.name = Identity.CreateName(player, player.barStack, Identity.BarOverlap)
@@ -196,12 +192,8 @@ local function createPlayerFrame()
 
     player.prediction = Prediction.Create(player)
     player.prediction:ApplyLayout()
-    player.status = Status.Create(player, player.barStack)
+    player.status = Status.Create(player)
 
-    health:HookScript('OnSizeChanged', function() player:ResizeResources() end)
-    health:HookScript('OnSizeChanged', function() player:PositionResources() end)
-    player.mana:HookScript('OnSizeChanged', function() player:PositionResources() end)
-    player.power:HookScript('OnSizeChanged', function() player:PositionResources() end)
     player:PositionResources()
 
     player:HookScript('OnEnter', PlayerFrameMixin.UpdatePercentVisibility)
@@ -393,9 +385,8 @@ end
 
 function PlayerFrameMixin:RefreshLayout()
     self.health:SetHeight(Bar.GetHealthHeight(self.health))
-    Identity.FitBarLabel(self.healthText, self.health, HEALTH_TEXT_MAX_SIZE)
-    self:ResizeResources()
     self:PositionResources()
+    self.prediction:ApplyLayout()
     self.health:RefreshArtwork()
     self.mana:RefreshArtwork()
     self.power:RefreshArtwork()

@@ -1,6 +1,7 @@
 local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local StatusBarBase = addon.StatusBarBase
+local Shape = addon.UnitFrameBarShape
 local isSecret = addon.Utils.IsSecretValue
 
 local Bar = {}
@@ -29,18 +30,19 @@ local MANA_HIGHLIGHT_COLOR = { 0.66, 0.88, 1.0 }
 
 local FILL_STYLES = { health = HEALTH_FILL, mana = MANA_FILL, power = POWER_FILL }
 
-function Bar.ScreenPixel(frame)
-    return PixelUtil and PixelUtil.GetPixelToUIUnitFactor
-        and PixelUtil.GetPixelToUIUnitFactor() / frame:GetEffectiveScale() or 1
-end
+Bar.ScreenPixel = Shape.ScreenPixel
 
-local function createTrack(frame, background, mask)
+local function createTrack(frame, background)
     background:SetTexture(FLAT_BAR_TEXTURE)
     background:SetVertexColor(1, 1, 1, 0.2)
     background:SetSnapToPixelGrid(true)
     background:ClearAllPoints()
     background:SetAllPoints(frame)
-    if mask then background:AddMaskTexture(mask) end
+    frame:ApplyBarMask(background)
+    if frame.endShape then
+        frame.endShape:AddContour(frame, 'BACKGROUND', -1, 0, 0, 0, 0)
+        return
+    end
 
     local pieces = {}
     for row = 1, 3 do
@@ -51,7 +53,7 @@ local function createTrack(frame, background, mask)
                 texture:SetTexture(TRACK_GLOW_TEXTURE)
                 texture:SetTexCoord(TRACK_COORDS[column], TRACK_COORDS[column + 1], TRACK_COORDS[row], TRACK_COORDS[row + 1])
                 texture:SetSnapToPixelGrid(true)
-                if mask then texture:AddMaskTexture(mask) end
+                if frame.portraitMask then texture:AddMaskTexture(frame.portraitMask) end
                 pieces[row][column] = texture
             end
         end
@@ -98,7 +100,8 @@ local function setFillAnimated(fill, animate)
     end
 end
 
-local function createFlipbookFill(bar, art, mask)
+local function createFlipbookFill(frame, art)
+    local bar = frame.bar
     local nativeFill = bar:GetStatusBarTexture()
     local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(art.atlas)
     if not atlas then return end
@@ -147,7 +150,7 @@ local function createFlipbookFill(bar, art, mask)
                 texture:SetAtlas(art.atlas)
                 texture:SetDesaturated(true)
                 texture:SetAlpha(FILL_OVERLAY_OPACITY)
-                if mask then texture:AddMaskTexture(mask) end
+                frame:ApplyBarMask(texture)
                 if fill.color then texture:SetVertexColor(unpack(fill.color)) end
                 tile.texture = texture
                 tiles[index] = tile
@@ -199,6 +202,11 @@ end
 
 function Bar.GetResourceGap(frame)
     return 3 + 3 * Bar.ScreenPixel(frame)
+end
+
+function Bar.GetResourceWidth(health, gapFromHealth)
+    -- Every cap uses a 45-degree angle, so vertical distance equals horizontal inset.
+    return health:GetWidth() - health:GetEndDepth() - gapFromHealth
 end
 
 function BarMixin:SetBarValue(current, maximum, smooth)
@@ -253,7 +261,7 @@ end
 function BarMixin:PrepareFillStyle(style)
     local fill = self.fills[style]
     if fill == nil then
-        fill = createFlipbookFill(self.bar, FILL_STYLES[style], self.fillMask) or false
+        fill = createFlipbookFill(self, FILL_STYLES[style]) or false
         self.fills[style] = fill
     end
     return fill
@@ -278,8 +286,32 @@ function BarMixin:SetFillStyle(style)
 end
 
 function BarMixin:RefreshArtwork()
-    self:RefreshTrack()
+    if self.endShape then
+        self.endShape:Refresh()
+    else
+        self:RefreshTrack()
+    end
     if self.fill then self.fill.layoutTiles() end
+end
+
+function BarMixin:SetEndShape(kind)
+    self.endShape:SetKind(kind)
+end
+
+function BarMixin:GetEndDepth()
+    return self.endShape and self.endShape:GetDepth() or 0
+end
+
+function BarMixin:ApplyBarMask(texture)
+    if self.portraitMask then texture:AddMaskTexture(self.portraitMask) end
+    if self.endShape then texture:AddMaskTexture(self.endShape.mask) end
+end
+
+function BarMixin:CreateContour(outset, r, g, b)
+    local contour = self:CreateOverlay()
+    self.endShape:AddContour(contour, 'ARTWORK', 0, outset, r, g, b)
+    contour:SetAlpha(0)
+    return contour
 end
 
 function BarMixin:CreateOverlay()
@@ -290,23 +322,25 @@ function BarMixin:CreateOverlay()
     return overlay
 end
 
-function Bar.Create(parent, width, height, style, mask)
+function Bar.Create(parent, width, height, style, mask, endShape)
     local gui = StatusBarBase.CreateBarUI({ parent = parent })
     local frame = gui.frame
     Mixin(frame, BarMixin)
     frame.bar = gui.bar.bar
     frame:SetSize(width, height)
+    frame.portraitMask = mask
+    if endShape then frame.endShape = Shape.Create(frame, mask, endShape) end
     gui.label:Hide()
     gui.border:Hide()
-    createTrack(frame, gui.bg, mask)
+    createTrack(frame, gui.bg)
 
     if style then
         frame.fills = {}
-        frame.fillMask = mask
         frame.bar:SetStatusBarTexture(FLAT_BAR_TEXTURE)
-        if mask then frame.bar:GetStatusBarTexture():AddMaskTexture(mask) end
+        frame:ApplyBarMask(frame.bar:GetStatusBarTexture())
         frame:SetFillStyle(style)
         frame:HookScript('OnSizeChanged', function(self)
+            if self.endShape then self.endShape:Refresh() end
             if self.fill then self.fill.layoutTiles() end
         end)
     end

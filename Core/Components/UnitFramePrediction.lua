@@ -3,10 +3,10 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local isSecret = addon.Utils.IsSecretValue
 local Prediction = {}
 
-local function makeBar(parent, mask, r, g, b, alpha)
+local function makeBar(parent, health, r, g, b, alpha)
     local bar = CreateFrame('StatusBar', nil, parent)
     bar:SetStatusBarTexture('Interface\\Buttons\\WHITE8X8')
-    bar:GetStatusBarTexture():AddMaskTexture(mask)
+    health:ApplyBarMask(bar:GetStatusBarTexture())
     bar:SetStatusBarColor(r, g, b, alpha)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
@@ -21,10 +21,12 @@ local function amount(value)
 end
 
 function Prediction:ApplyLayout()
-    local width = self.owner.health:GetWidth()
+    local health = self.owner.health
+    local width = health:GetWidth()
     self.incoming:SetWidth(width)
     self.absorb:SetWidth(width)
     self.healAbsorb:SetWidth(width)
+    self.overAbsorb:SetWidth(math.max(3, health:GetEndDepth()))
 end
 
 function Prediction:Clear()
@@ -96,7 +98,6 @@ addon.UnitFramePrediction = {}
 
 function addon.UnitFramePrediction.Create(owner)
     local health = owner.health
-    local mask = owner.identity.cutout
     local frame = CreateFrame('Frame', nil, health)
     Mixin(frame, Prediction)
     frame.owner = owner
@@ -105,21 +106,21 @@ function addon.UnitFramePrediction.Create(owner)
     frame:SetClipsChildren(true)
     frame:EnableMouse(false)
     local healthTexture = health.bar:GetStatusBarTexture()
-    frame.incoming = makeBar(frame, mask, 0.2, 1, 0.55, 0.65)
+    frame.incoming = makeBar(frame, health, 0.2, 1, 0.55, 0.65)
     frame.incoming:SetPoint('TOPLEFT', healthTexture, 'TOPRIGHT')
     frame.incoming:SetPoint('BOTTOMLEFT', healthTexture, 'BOTTOMRIGHT')
-    frame.absorb = makeBar(frame, mask, 0.35, 0.8, 1, 0.8)
+    frame.absorb = makeBar(frame, health, 0.35, 0.8, 1, 0.8)
     local healTexture = frame.incoming:GetStatusBarTexture()
     frame.absorb:SetPoint('TOPLEFT', healTexture, 'TOPRIGHT')
     frame.absorb:SetPoint('BOTTOMLEFT', healTexture, 'BOTTOMRIGHT')
-    frame.healAbsorb = makeBar(frame, mask, 0.65, 0.15, 0.8, 0.85)
+    frame.healAbsorb = makeBar(frame, health, 0.65, 0.15, 0.8, 0.85)
     frame.healAbsorb:SetReverseFill(true)
     frame.healAbsorb:SetPoint('TOPRIGHT', healthTexture, 'TOPRIGHT')
     frame.healAbsorb:SetPoint('BOTTOMRIGHT', healthTexture, 'BOTTOMRIGHT')
     frame.bars = { frame.incoming, frame.absorb, frame.healAbsorb }
     frame.overAbsorb = owner.healthOverlay:CreateTexture(nil, 'ARTWORK')
     frame.overAbsorb:SetColorTexture(0.35, 0.8, 1, 1)
-    frame.overAbsorb:SetWidth(3)
+    health:ApplyBarMask(frame.overAbsorb)
     frame.overAbsorb:SetPoint('TOPRIGHT', health, 'TOPRIGHT')
     frame.overAbsorb:SetPoint('BOTTOMRIGHT', health, 'BOTTOMRIGHT')
     frame.overAbsorb:SetAlpha(0)
