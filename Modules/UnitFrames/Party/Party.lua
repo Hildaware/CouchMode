@@ -11,10 +11,14 @@ local party = addon:NewModule('Party', 'AceEvent-3.0')
 local MEMBER_UNITS = { 'party1', 'party2', 'party3', 'party4' }
 local ROW_HEIGHT = 88
 local ROW_GAP = 10
+local ROW_STEP = ROW_HEIGHT + ROW_GAP
+local STACK_SPAN = (#MEMBER_UNITS - 1) * ROW_STEP
 local DEFAULT_WIDTH = 430
 local DEFAULT_POINT = 'TOPLEFT'
 local DEFAULT_X = 38
 local DEFAULT_Y = -180
+local editModeDefault = { point = DEFAULT_POINT, x = DEFAULT_X, y = DEFAULT_Y }
+local growthOffset = 0
 local VISIBILITY_RULE = '[group:raid] hide; [group:party] show; hide'
 local previewAuras = {
     fortitude = { spellID = 21562, icon = 'Interface\\Icons\\Spell_Holy_WordFortitude' },
@@ -54,27 +58,21 @@ pendingFrame:SetScript('OnEvent', function(self)
     party:ApplyProtectedState()
 end)
 
-local function inspectSpecIcon(unit)
-    local guid = UnitGUID(unit)
-    if isSecret(guid) then return nil end
-    local info = addon.TipsUtils and addon.TipsUtils.getSpecData(unit)
-    return info and info.specIcon
-end
-
 function party:ApplyAnchor()
     if not self.frame then return end
     if InCombatLockdown and InCombatLockdown() then
+        self.anchorPending = true
         self:DeferProtectedState()
         return
     end
+    self.anchorPending = nil
     local layout = EditMode:GetActiveLayoutName()
     local position = layout and db().positions and db().positions[layout]
+    local point = position and position.point or DEFAULT_POINT
+    local x = position and position.x or DEFAULT_X
+    local y = position and position.y or DEFAULT_Y
     self.frame:ClearAllPoints()
-    if position then
-        self.frame:SetPoint(position.point, UIParent, position.point, position.x, position.y)
-    else
-        self.frame:SetPoint(DEFAULT_POINT, UIParent, DEFAULT_POINT, DEFAULT_X, DEFAULT_Y)
-    end
+    self.frame:SetPoint(point, UIParent, point, x, y + growthOffset)
 end
 
 function party:ApplyLayout()
@@ -84,12 +82,23 @@ function party:ApplyLayout()
         return
     end
     local settings = db()
-    self.frame:SetSize(settings.width, #MEMBER_UNITS * ROW_HEIGHT + (#MEMBER_UNITS - 1) * ROW_GAP)
+    local growsUp = settings.growthDirection == 'up'
+    local rowPoint = growsUp and 'BOTTOMLEFT' or 'TOPLEFT'
+    local rowStep = growsUp and ROW_STEP or -ROW_STEP
+    self.frame:SetSize(settings.width, ROW_HEIGHT + STACK_SPAN)
     self.frame:SetScale(settings.scale)
+    local offset = growsUp and STACK_SPAN or 0
+    if growthOffset ~= offset then
+        -- Keep saved positions in the down-growing coordinates of the first row.
+        growthOffset = offset
+        editModeDefault.y = DEFAULT_Y + offset
+        self.frame:SetClampedToScreen(growsUp)
+        self:ApplyAnchor()
+    end
     for i, frame in ipairs(self.frames) do
         frame:ApplyLayout(settings.width, ROW_HEIGHT)
         frame:ClearAllPoints()
-        frame:SetPoint('TOPLEFT', self.frame, 'TOPLEFT', 0, -(i - 1) * (ROW_HEIGHT + ROW_GAP))
+        frame:SetPoint(rowPoint, self.frame, rowPoint, 0, (i - 1) * rowStep)
     end
 end
 
@@ -103,13 +112,7 @@ function party:CreateUI()
     self.frames = {}
     self.framesByUnit = {}
     for i, unit in ipairs(MEMBER_UNITS) do
-        local frame = addon.UnitFrame.Create(container, unit, {
-            name = 'CouchModePartyFrameMember' .. (i + 1),
-            width = db().width,
-            height = ROW_HEIGHT,
-            resolveSpecIcon = inspectSpecIcon,
-        })
-        frame:Hide()
+        local frame = addon.PartyMember.Create(container, unit, 'CouchModePartyFrameMember' .. (i + 1))
         self.frames[i] = frame
         self.framesByUnit[unit] = frame
     end
@@ -119,8 +122,8 @@ function party:CreateUI()
     EditMode:RegisterFrame(container, function(_, layoutName, point, x, y)
         if not layoutName then return end
         local positions = db().positions
-        positions[layoutName] = { point = point, x = x, y = y }
-    end, { point = DEFAULT_POINT, x = DEFAULT_X, y = DEFAULT_Y }, 'CouchMode Party')
+        positions[layoutName] = { point = point, x = x, y = y - growthOffset }
+    end, editModeDefault, 'CouchMode Party')
 
     EditMode:RegisterFrameSettings(container, {
         {
@@ -294,6 +297,7 @@ function party:ApplyProtectedState()
         container:Hide()
         self:RestoreBlizzard()
     end
+    if self.anchorPending then self:ApplyAnchor() end
     self:ApplyLayout()
     if enabled then self:RegisterConsolePortFrames() end
 end
@@ -329,11 +333,13 @@ end
 function party:OnUnitEvent(event, unit)
     if isSecret(unit) or not unit or not self.framesByUnit then return end
     local frame = self.framesByUnit[unit]
-    if not frame then return end
+    if not frame or not frame:IsVisible() then return end
     if event == 'UNIT_HEALTH' or event == 'UNIT_MAXHEALTH' or event == 'UNIT_CONNECTION' or event == 'UNIT_FLAGS' then
         frame:UpdateHealth()
-        if event == 'UNIT_FLAGS' then frame:UpdateCombat() end
-        if event == 'UNIT_FLAGS' or event == 'UNIT_CONNECTION' then frame.status:Refresh() end
+        if event == 'UNIT_FLAGS' or event == 'UNIT_CONNECTION' then
+            frame:UpdateCombat()
+            frame.status:Refresh()
+        end
     elseif event == 'UNIT_POWER_UPDATE' or event == 'UNIT_MAXPOWER' or event == 'UNIT_DISPLAYPOWER' then
         frame:UpdatePower()
     elseif event == 'UNIT_AURA' then
@@ -354,6 +360,11 @@ function party:OnUnitEvent(event, unit)
     else
         frame:UpdateIdentity()
     end
+end
+
+function party:OnCombatChanged()
+    if not self.frames then return end
+    for _, frame in ipairs(self.frames) do frame:UpdateCombat() end
 end
 
 function party:OnIdentityChanged()
@@ -427,6 +438,10 @@ function party:OnEnable()
     addon.Utils.RegisterEventIfValid(self, 'GROUP_ROSTER_UPDATE', 'OnRosterChanged')
     addon.Utils.RegisterEventIfValid(self, 'PARTY_LEADER_CHANGED', 'OnLeaderChanged')
     addon.Utils.RegisterEventIfValid(self, 'PLAYER_ENTERING_WORLD', 'OnRosterChanged')
+    addon.Utils.RegisterEventIfValid(self, 'DISPLAY_SIZE_CHANGED', 'ApplyLayout')
+    addon.Utils.RegisterEventIfValid(self, 'UI_SCALE_CHANGED', 'ApplyLayout')
+    addon.Utils.RegisterEventIfValid(self, 'PLAYER_REGEN_DISABLED', 'OnCombatChanged')
+    addon.Utils.RegisterEventIfValid(self, 'PLAYER_REGEN_ENABLED', 'OnCombatChanged')
     addon.Utils.RegisterEventIfValid(self, 'INSPECT_READY', 'OnInspectReady')
     addon.Utils.RegisterEventIfValid(self, 'PLAYER_SPECIALIZATION_CHANGED', 'OnIdentityChanged')
     addon.Utils.RegisterEventIfValid(self, 'PLAYER_LEVEL_UP', 'OnIdentityChanged')

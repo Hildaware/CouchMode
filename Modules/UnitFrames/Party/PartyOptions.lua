@@ -10,6 +10,7 @@ function party:GetDefaults()
         party = {
             enabled = true,
             smoothBars = true,
+            growthDirection = 'down',
             width = 430,
             scale = 1,
             positions = {},
@@ -18,6 +19,19 @@ function party:GetDefaults()
 end
 
 function party:GetOptions()
+    local layoutArgs = addon.EditMode:GetLayoutOptions('Party')
+    layoutArgs.growthDirection = {
+        name = 'Growth Direction',
+        desc = 'Place additional party rows above or below the first row.',
+        type = 'select', order = 4,
+        values = { down = 'Down', up = 'Up' },
+        sorting = { 'down', 'up' },
+        get = function() return db().growthDirection == 'up' and 'up' or 'down' end,
+        set = function(_, value)
+            db().growthDirection = value
+            party:ApplyLayout()
+        end,
+    }
     return 'party', {
         name = 'Party', type = 'group', order = 10,
         args = {
@@ -56,7 +70,7 @@ function party:GetOptions()
             },
             layout = {
                 name = 'Layout', type = 'group', inline = true, order = 3,
-                args = addon.EditMode:GetLayoutOptions('Party'),
+                args = layoutArgs,
             },
             preview = {
                 name = 'Preview', type = 'group', inline = true, order = 90,

@@ -3,7 +3,7 @@
     <Include file = 'PlayerHealthBar.lua' />
     <Include file = 'PlayerManaBar.lua' />
     <Include file = 'PlayerPowerBar.lua' />
-    <Include file = 'UnitFrames/UnitFrames.lua' />
+    <Include file = 'UnitFrames/UnitFrames.xml' />
     <Include file = 'Map/Map.xml' />
     <Include file = 'Nameplates/Nameplates.xml' />
     <Include file = 'Bags/Bags.xml' />

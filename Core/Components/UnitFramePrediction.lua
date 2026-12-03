@@ -3,9 +3,10 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local isSecret = addon.Utils.IsSecretValue
 local Prediction = {}
 
-local function makeBar(parent, r, g, b, alpha)
+local function makeBar(parent, mask, r, g, b, alpha)
     local bar = CreateFrame('StatusBar', nil, parent)
     bar:SetStatusBarTexture('Interface\\Buttons\\WHITE8X8')
+    bar:GetStatusBarTexture():AddMaskTexture(mask)
     bar:SetStatusBarColor(r, g, b, alpha)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
@@ -20,7 +21,7 @@ local function amount(value)
 end
 
 function Prediction:ApplyLayout()
-    local width = self.owner.healthBarGroup:GetWidth()
+    local width = self.owner.health:GetWidth()
     self.incoming:SetWidth(width)
     self.absorb:SetWidth(width)
     self.healAbsorb:SetWidth(width)
@@ -37,8 +38,8 @@ end
 function Prediction:Refresh()
     local owner = self.owner
     local health, maximum, incoming, absorb, healAbsorb, overAbsorb
-    if owner.preview then
-        local data = owner.previewData
+    local data = owner.previewData
+    if data then
         health, maximum = data.health or 92, 100
         incoming, absorb, healAbsorb = data.incomingHeal or 0, data.absorb or 0, data.healAbsorb or 0
         -- Match the calculator's ReducedByIncomingHeals processing on older clients.
@@ -48,7 +49,7 @@ function Prediction:Refresh()
         overAbsorb = absorb > maximum - health - incoming
         absorb = math.min(absorb, maximum - health - incoming)
         healAbsorb = math.min(healAbsorb, health)
-    elseif not UnitExists(owner.unit) then
+    elseif owner.preview or not UnitExists(owner.unit) then
         self:Clear()
         return
     elseif self.calculator then
@@ -94,31 +95,33 @@ end
 addon.UnitFramePrediction = {}
 
 function addon.UnitFramePrediction.Create(owner)
-    local frame = CreateFrame('Frame', nil, owner.healthBarGroup)
+    local health = owner.health
+    local mask = owner.identity.cutout
+    local frame = CreateFrame('Frame', nil, health)
     Mixin(frame, Prediction)
     frame.owner = owner
-    frame:SetAllPoints(owner.healthBarGroup)
-    frame:SetFrameLevel(owner.healthBar:GetFrameLevel() + 1)
+    frame:SetAllPoints(health)
+    frame:SetFrameLevel(health.bar:GetFrameLevel() + 2)
     frame:SetClipsChildren(true)
     frame:EnableMouse(false)
-    local healthTexture = owner.healthBar:GetStatusBarTexture()
-    frame.incoming = makeBar(frame, 0.2, 1, 0.55, 0.65)
+    local healthTexture = health.bar:GetStatusBarTexture()
+    frame.incoming = makeBar(frame, mask, 0.2, 1, 0.55, 0.65)
     frame.incoming:SetPoint('TOPLEFT', healthTexture, 'TOPRIGHT')
     frame.incoming:SetPoint('BOTTOMLEFT', healthTexture, 'BOTTOMRIGHT')
-    frame.absorb = makeBar(frame, 0.35, 0.8, 1, 0.8)
+    frame.absorb = makeBar(frame, mask, 0.35, 0.8, 1, 0.8)
     local healTexture = frame.incoming:GetStatusBarTexture()
     frame.absorb:SetPoint('TOPLEFT', healTexture, 'TOPRIGHT')
     frame.absorb:SetPoint('BOTTOMLEFT', healTexture, 'BOTTOMRIGHT')
-    frame.healAbsorb = makeBar(frame, 0.65, 0.15, 0.8, 0.85)
+    frame.healAbsorb = makeBar(frame, mask, 0.65, 0.15, 0.8, 0.85)
     frame.healAbsorb:SetReverseFill(true)
     frame.healAbsorb:SetPoint('TOPRIGHT', healthTexture, 'TOPRIGHT')
     frame.healAbsorb:SetPoint('BOTTOMRIGHT', healthTexture, 'BOTTOMRIGHT')
     frame.bars = { frame.incoming, frame.absorb, frame.healAbsorb }
-    frame.overAbsorb = owner.healthBorderFrame:CreateTexture(nil, 'OVERLAY')
+    frame.overAbsorb = owner.healthOverlay:CreateTexture(nil, 'ARTWORK')
     frame.overAbsorb:SetColorTexture(0.35, 0.8, 1, 1)
     frame.overAbsorb:SetWidth(3)
-    frame.overAbsorb:SetPoint('TOPRIGHT', owner.healthBarGroup, 'TOPRIGHT')
-    frame.overAbsorb:SetPoint('BOTTOMRIGHT', owner.healthBarGroup, 'BOTTOMRIGHT')
+    frame.overAbsorb:SetPoint('TOPRIGHT', health, 'TOPRIGHT')
+    frame.overAbsorb:SetPoint('BOTTOMRIGHT', health, 'BOTTOMRIGHT')
     frame.overAbsorb:SetAlpha(0)
     if CreateUnitHealPredictionCalculator and UnitGetDetailedHealPrediction and Enum
         and Enum.UnitIncomingHealClampMode and Enum.UnitDamageAbsorbClampMode

@@ -59,14 +59,15 @@ local function makeIcon(parent, x, y)
     return icon
 end
 
-local function makeOutline(parent, topFrame, bottomFrame, inset, r, g, b)
+local function makeOutline(parent, topFrame, bottomFrame, mask, inset, r, g, b)
     local outline = CreateFrame('Frame', nil, parent)
-    outline:SetPoint('TOPLEFT', topFrame, 'TOPLEFT', -inset, inset)
-    outline:SetPoint('BOTTOMRIGHT', bottomFrame, 'BOTTOMRIGHT', inset, -inset)
+    outline:SetPoint('TOPRIGHT', topFrame, 'TOPRIGHT', inset, inset)
+    outline:SetPoint('BOTTOMLEFT', bottomFrame, 'BOTTOMLEFT', -inset, -inset)
     outline:EnableMouse(false)
     for _, edge in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
         local texture = outline:CreateTexture(nil, 'OVERLAY')
         texture:SetColorTexture(r, g, b, 1)
+        texture:AddMaskTexture(mask)
         if edge == 'TOP' or edge == 'BOTTOM' then
             texture:SetHeight(1)
             texture:SetPoint(edge .. 'LEFT')
@@ -82,8 +83,9 @@ local function makeOutline(parent, topFrame, bottomFrame, inset, r, g, b)
 end
 
 function Status:UpdateTarget()
-    local selected = self.owner.preview and self.owner.previewData.selected or false
-    if not self.owner.preview and UnitIsUnit and UnitExists('target') then
+    local data = self.owner.previewData
+    local selected = data and data.selected or false
+    if not data and UnitIsUnit and UnitExists('target') then
         selected = UnitIsUnit(self.owner.unit, 'target')
     end
     self.targetBorder:SetAlpha(booleanAlpha(selected, 1, 0))
@@ -103,7 +105,7 @@ end
 
 function Status:UpdateRaidMarker()
     local index
-    if self.owner.preview then
+    if self.owner.previewData then
         index = self.owner.previewData.raidMarker
     elseif GetRaidTargetIndex and UnitExists(self.owner.unit) then
         index = GetRaidTargetIndex(self.owner.unit)
@@ -135,7 +137,7 @@ function Status:SetReadyCheck(state)
 end
 
 function Status:UpdateReadyCheck()
-    if self.owner.preview then return end
+    if self.owner.previewData then return end
     if self.readyExpires then return end
     if GetReadyCheckTimeLeft then
         local remaining = GetReadyCheckTimeLeft()
@@ -149,20 +151,20 @@ function Status:UpdateReadyCheck()
 end
 
 function Status:BeginReadyCheck()
-    if self.owner.preview then return end
+    if self.owner.previewData then return end
     self.readyExpires = nil
     self:UpdateReadyCheck()
 end
 
 function Status:FinishReadyCheck()
-    if self.owner.preview then return end
+    if self.owner.previewData then return end
     if self.readyState == 'waiting' then self:SetReadyCheck('notready') end
     self.readyExpires = GetTime() + 10
 end
 
 function Status:UpdatePvP()
     local faction, flagged, freeForAll
-    if self.owner.preview then
+    if self.owner.previewData then
         faction = self.owner.previewData.pvpFaction
         flagged = faction ~= nil
         freeForAll = self.owner.previewData.freeForAll
@@ -187,15 +189,19 @@ end
 
 function Status:UpdatePresence()
     local unit = self.owner.unit
-    local data = self.owner.preview and self.owner.previewData
+    local data = self.owner.previewData
     local resurrection = data and data.resurrection == true or false
     local summon = data and data.summon
     local phased = data and data.phased
     local phaseReason
     if not data and UnitExists(unit) then
         if UnitHasIncomingResurrection then resurrection = UnitHasIncomingResurrection(unit) end
+        if unit == 'player' and ResurrectGetOfferer then
+            local offerer = known(ResurrectGetOfferer())
+            if type(offerer) == 'string' and offerer ~= '' then resurrection = true end
+        end
         if C_IncomingSummon and C_IncomingSummon.HasIncomingSummon
-            and known(C_IncomingSummon.HasIncomingSummon(unit)) then
+            and C_IncomingSummon.IncomingSummonStatus and known(C_IncomingSummon.HasIncomingSummon(unit)) then
             local state = known(C_IncomingSummon.IncomingSummonStatus(unit))
             local states = Enum and Enum.SummonStatus
             if states then
@@ -203,8 +209,16 @@ function Status:UpdatePresence()
                     or state == states.Declined and 'Declined' or nil
             end
         end
-        phaseReason = UnitPhaseReason and known(UnitPhaseReason(unit))
-        phased = phaseReason ~= nil and phaseReason ~= false
+        if unit == 'player' then
+            if not summon then
+                local getTimeLeft = C_SummonInfo and C_SummonInfo.GetSummonConfirmTimeLeft or GetSummonConfirmTimeLeft
+                local timeLeft = getTimeLeft and known(getTimeLeft())
+                if timeLeft and timeLeft > 0 then summon = 'Pending' end
+            end
+        else
+            phaseReason = UnitPhaseReason and known(UnitPhaseReason(unit))
+            phased = phaseReason ~= nil and phaseReason ~= false
+        end
     end
     self.hasResurrection = resurrection
     local hasSummon = summon == 'Pending' or summon == 'Accepted' or summon == 'Declined'
@@ -214,6 +228,7 @@ function Status:UpdatePresence()
     end
     self.hasSummon = hasSummon
     self:UpdateCenterIndicators()
+    if unit == 'player' then return end
     setArt(self.phase.texture, 'RaidFrame-Icon-Phasing', 'Interface\\Icons\\Spell_Arcane_TeleportStormWind')
     self.phase.tooltip = PARTY_MEMBER_NOT_IN_PHASE or 'In another phase'
     if phaseReason and PartyUtil and PartyUtil.GetPhasedReasonString then
@@ -233,7 +248,7 @@ function Status:UpdatePresence()
 end
 
 function Status:UpdateRange()
-    if self.owner.preview then
+    if self.owner.previewData then
         self.owner:SetAlpha(self.owner.previewData.outOfRange and 0.45 or 1)
         return
     end
@@ -252,7 +267,7 @@ end
 
 function Status:UpdateThreat()
     local threat
-    if self.owner.preview then
+    if self.owner.previewData then
         threat = self.owner.previewData.threat
     elseif UnitThreatSituation and UnitExists(self.owner.unit) then
         threat = UnitThreatSituation(self.owner.unit)
@@ -278,7 +293,7 @@ function Status:Refresh()
     self:UpdatePresence()
     self:UpdateThreat()
     self:UpdateRange()
-    if self.owner.preview then
+    if self.owner.previewData then
         self.readyExpires = nil
         self:SetReadyCheck(self.owner.previewData.ready)
     else
@@ -288,12 +303,26 @@ end
 
 addon.UnitFrameStatus = {}
 
-function addon.UnitFrameStatus.Create(owner)
+function addon.UnitFrameStatus.GetHealthStatus(unit)
+    if not UnitExists(unit) then return end
+    local connected = UnitIsConnected(unit)
+    if not isSecret(connected) and not connected then
+        return PLAYER_OFFLINE or 'Offline'
+    end
+    if known(UnitIsDeadOrGhost(unit)) then
+        return UnitIsGhost and known(UnitIsGhost(unit)) and (GHOST or 'Ghost') or (DEAD or 'Dead')
+    end
+end
+
+function addon.UnitFrameStatus.Create(owner, selectionBounds)
+    local health = owner.health
+    local portrait = owner.identity.texture
+    local mask = owner.identity.cutout
     local frame = CreateFrame('Frame', nil, owner)
     Mixin(frame, Status)
     frame.owner = owner
     frame:SetAllPoints(owner)
-    frame:SetFrameLevel(owner.portraitGroup:GetFrameLevel() + 1)
+    frame:SetFrameLevel(owner.identity.badges:GetFrameLevel() + 1)
     frame:EnableMouse(false)
     frame.hasRaidMarker = false
     frame.hasResurrection = false
@@ -301,22 +330,22 @@ function addon.UnitFrameStatus.Create(owner)
     frame.raid = makeIcon(frame, -61, -12)
     frame.raid:ClearAllPoints()
     frame.raid:SetSize(40, 40)
-    frame.raid:SetPoint('CENTER', owner.healthBarGroup, 'CENTER')
+    frame.raid:SetPoint('CENTER', health, 'CENTER')
     frame.pvp = makeIcon(frame, -35, -12)
     frame.pvp:ClearAllPoints()
-    frame.pvp:SetPoint('CENTER', owner.portrait, 'LEFT', -2, 0)
+    frame.pvp:SetPoint('CENTER', portrait, 'LEFT', -2, 0)
     frame.ready = makeIcon(frame, -61, -39)
     frame.ready:ClearAllPoints()
     frame.ready:SetSize(40, 40)
-    frame.ready:SetPoint('CENTER', owner.healthBarGroup, 'CENTER')
+    frame.ready:SetPoint('CENTER', health, 'CENTER')
     frame.resurrection = makeIcon(frame, -35, -39)
     frame.resurrection:ClearAllPoints()
     frame.resurrection:SetSize(60, 60)
-    frame.resurrection:SetPoint('CENTER', owner.healthBarGroup, 'CENTER')
+    frame.resurrection:SetPoint('CENTER', health, 'CENTER')
     frame.summon = makeIcon(frame, -9, -39)
     frame.summon:ClearAllPoints()
     frame.summon:SetSize(40, 40)
-    frame.summon:SetPoint('CENTER', owner.healthBarGroup, 'CENTER')
+    frame.summon:SetPoint('CENTER', health, 'CENTER')
     -- Keep the visual and tooltip order consistent with the center-icon priority.
     frame.raid:SetFrameLevel(frame:GetFrameLevel() + 1)
     frame.ready:SetFrameLevel(frame:GetFrameLevel() + 2)
@@ -324,12 +353,13 @@ function addon.UnitFrameStatus.Create(owner)
     frame.resurrection:SetFrameLevel(frame:GetFrameLevel() + 4)
     frame.phase = makeIcon(frame, -9, -65)
     frame.phase:ClearAllPoints()
-    frame.phase:SetPoint('CENTER', owner.portrait, 'BOTTOM', 0, -2)
+    frame.phase:SetPoint('CENTER', portrait, 'BOTTOM', 0, -2)
     setArt(frame.resurrection.texture, 'RaidFrame-Icon-Rez', 'Interface\\Icons\\Spell_Holy_Resurrection')
     frame.resurrection.tooltip = RESURRECT or 'Resurrection'
     setArt(frame.phase.texture, 'RaidFrame-Icon-Phasing', 'Interface\\Icons\\Spell_Arcane_TeleportStormWind')
-    frame.targetBorder = makeOutline(frame, owner.healthBarGroup, owner.powerBarGroup, 3, 0.3, 0.85, 1)
-    frame.threatBorder = makeOutline(frame, owner.healthBarGroup, owner.healthBarGroup, 1, 1, 0.15, 0.1)
+    frame.targetBorder = makeOutline(frame, selectionBounds or health, selectionBounds or owner.power,
+        mask, 3, 0.3, 0.85, 1)
+    frame.threatBorder = makeOutline(frame, health, health, mask, 1, 1, 0.15, 0.1)
     if C_CurveUtil and C_CurveUtil.CreateCurve and Enum and Enum.LuaCurveType then
         frame.threatCurve = C_CurveUtil.CreateCurve()
         frame.threatCurve:SetType(Enum.LuaCurveType.Step)
@@ -349,8 +379,8 @@ function addon.UnitFrameStatus.Create(owner)
         self.elapsed = self.elapsed + elapsed
         if self.elapsed < 0.25 then return end
         self.elapsed = 0
-        self:UpdateRange()
-        if owner.preview then owner:UpdatePreviewCooldowns(GetTime()) end
+        if owner.unit ~= 'player' then self:UpdateRange() end
+        if owner.previewData then owner:UpdatePreviewCooldowns(GetTime()) end
         self.presenceElapsed = self.presenceElapsed + 0.25
         if self.presenceElapsed >= 1 then
             self.presenceElapsed = 0

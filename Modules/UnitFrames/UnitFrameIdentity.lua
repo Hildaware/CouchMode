@@ -1,0 +1,201 @@
+local addonName = ...
+local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
+local Bar = addon.UnitFrameBar
+local isSecret = addon.Utils.IsSecretValue
+
+local CUTOUT_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\PortraitCutout.tga'
+local CUTOUT_SCALE = 128 / 120
+local CLASS_TEXTURE = 'Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES'
+-- Alpha samples from the bar halo, ordered from its outer edge toward the bar.
+local GLOW_ALPHA = { 2, 6, 10, 15, 20, 27, 36, 58, 160, 161 }
+
+local Identity = { PortraitSize = 68, BarOverlap = 10, NameSize = 14, NameGap = 4 }
+local Portrait = {}
+
+function Identity.CreateLabel(parent, size)
+    local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+    local font = GameFontNormal:GetFont()
+    text:SetFont(font, size, 'OUTLINE')
+    text:SetTextColor(1, 0.93, 0.8)
+    text:SetWordWrap(false)
+    return text
+end
+
+function Identity.FitBarLabel(label, bar, maxSize)
+    local font, _, flags = label:GetFont()
+    local size = math.floor(bar:GetHeight() - 2 * Bar.ScreenPixel(bar))
+    label:SetFont(font, math.min(maxSize, math.max(1, size)), flags)
+end
+
+function Identity.CreateName(parent, bar, overlap)
+    local name = Identity.CreateLabel(parent, Identity.NameSize)
+    name:SetPoint('BOTTOMLEFT', bar, 'TOPLEFT', overlap + 2, Identity.NameGap)
+    name:SetPoint('BOTTOMRIGHT', bar, 'TOPRIGHT', -2, Identity.NameGap)
+    name:SetJustifyH('LEFT')
+    return name
+end
+
+function Identity.SetName(label, name, class)
+    local color = not isSecret(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    label:SetText(name)
+    label:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
+end
+
+function Identity.GetUnitName(unit)
+    local name, surname = UnitName(unit)
+    if addon.Utils.IsFlavor('forever') and UnitNameUnmodified then
+        name, surname = UnitNameUnmodified(unit)
+    end
+    if NameUtil and NameUtil.GetFullNameWithoutRealm and not isSecret(name) and not isSecret(surname) then
+        name = NameUtil.GetFullNameWithoutRealm(name, surname)
+    end
+    return name
+end
+
+local function hasAtlas(atlas)
+    return atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) ~= nil
+end
+
+local function createBadge(parent, point, size)
+    local badge = CreateFrame('Frame', nil, parent)
+    badge:SetPoint(point, parent, point)
+    badge:SetSize(size, size)
+    local background = badge:CreateTexture(nil, 'BACKGROUND')
+    background:SetAtlas('CircleMask')
+    background:SetAllPoints()
+    background:SetVertexColor(0.08, 0.08, 0.09, 0.95)
+    badge:Hide()
+    return badge
+end
+
+function Portrait:SetLevel(level)
+    local show = not isSecret(level) and type(level) == 'number' and level > 0
+    self.levelBadge:SetShown(show)
+    if show then self.levelText:SetFormattedText('%d', level) end
+end
+
+function Portrait:SetSpec(icon, class)
+    local coords = not isSecret(class) and class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+    if not isSecret(icon) and icon then
+        self.specIcon:SetTexture(icon)
+        self.specIcon:SetTexCoord(0, 1, 0, 1)
+    elseif coords then
+        self.specIcon:SetTexture(CLASS_TEXTURE)
+        self.specIcon:SetTexCoord(unpack(coords))
+    else
+        self.specBadge:Hide()
+        return
+    end
+    self.specBadge:Show()
+end
+
+function Portrait:SetLeader(leader)
+    self.leaderIcon:SetShown(not isSecret(leader) and leader == true)
+end
+
+function Portrait:SetRole(role)
+    if isSecret(role) or (role ~= 'TANK' and role ~= 'HEALER' and role ~= 'DAMAGER') then
+        self.roleBadge:Hide()
+        return
+    end
+
+    local atlas = GetMicroIconForRole and GetMicroIconForRole(role)
+    if hasAtlas(atlas) then
+        self.roleIcon:SetAtlas(atlas)
+    elseif GetTexCoordsForRoleSmallCircle then
+        self.roleIcon:SetTexture('Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES')
+        self.roleIcon:SetTexCoord(GetTexCoordsForRoleSmallCircle(role))
+    else
+        self.roleBadge:Hide()
+        return
+    end
+    self.roleBadge:Show()
+end
+
+function Portrait:RefreshArtwork(frame, cutoutOffset)
+    local pixel = Bar.ScreenPixel(frame)
+    local padding = Bar.GetGlowPadding(frame)
+    for index, layer in ipairs(self.glow) do
+        local size = self.size + 2 * (padding - index * pixel)
+        layer:SetSize(size, size)
+    end
+    local cutoutSize = (self.size + 2 * pixel) * CUTOUT_SCALE
+    self.cutout:ClearAllPoints()
+    self.cutout:SetPoint('CENTER', self.texture, 'CENTER', cutoutOffset or 0, 0)
+    self.cutout:SetSize(cutoutSize, cutoutSize)
+end
+
+function Identity.CreatePortrait(parent, size)
+    local portrait = CreateFromMixins(Portrait)
+    portrait.size = size
+    portrait.texture = parent:CreateTexture(nil, 'ARTWORK')
+    portrait.texture:SetSize(size, size)
+    local mask = parent:CreateMaskTexture()
+    mask:SetAtlas('CircleMask')
+    mask:SetAllPoints(portrait.texture)
+    portrait.texture:AddMaskTexture(mask)
+
+    portrait.glow = {}
+    local previousAlpha = 0
+    for index, intensity in ipairs(GLOW_ALPHA) do
+        local alpha = intensity / 255
+        local layer = parent:CreateTexture(nil, 'BACKGROUND')
+        layer:SetAtlas('CircleMask')
+        layer:SetPoint('CENTER', portrait.texture)
+        layer:SetSnapToPixelGrid(false)
+        layer:SetTexelSnappingBias(0)
+        -- Each circle adds only the opacity still needed after the larger circles.
+        layer:SetVertexColor(0, 0, 0, (alpha - previousAlpha) / (1 - previousAlpha))
+        portrait.glow[index] = layer
+        previousAlpha = alpha
+    end
+
+    -- The mask's opaque right edge extends across the rest of each bar.
+    portrait.cutout = parent:CreateMaskTexture()
+    portrait.cutout:SetTexture(CUTOUT_TEXTURE, 'CLAMP', 'CLAMP')
+
+    local badges = CreateFrame('Frame', nil, parent)
+    badges:SetAllPoints(portrait.texture)
+    badges:EnableMouse(false)
+    portrait.badges = badges
+
+    portrait.levelBadge = createBadge(badges, 'BOTTOMLEFT', 21)
+    local levelFace = portrait.levelBadge:CreateTexture(nil, 'ARTWORK')
+    levelFace:SetAtlas('CircleMask')
+    levelFace:SetSize(17, 17)
+    levelFace:SetPoint('CENTER')
+    levelFace:SetVertexColor(0.19, 0.19, 0.21)
+    portrait.levelText = Identity.CreateLabel(portrait.levelBadge, 9)
+    portrait.levelText:SetJustifyH('CENTER')
+    portrait.levelText:SetJustifyV('MIDDLE')
+    local pixel = Bar.ScreenPixel(portrait.levelBadge)
+    portrait.levelText:SetPoint('CENTER', portrait.levelBadge, 'CENTER', pixel, -pixel)
+
+    portrait.specBadge = createBadge(badges, 'TOPRIGHT', 22)
+    portrait.specIcon = portrait.specBadge:CreateTexture(nil, 'ARTWORK')
+    portrait.specIcon:SetSize(18, 18)
+    portrait.specIcon:SetPoint('CENTER')
+    local specMask = portrait.specBadge:CreateMaskTexture()
+    specMask:SetAtlas('CircleMask')
+    specMask:SetAllPoints(portrait.specIcon)
+    portrait.specIcon:AddMaskTexture(specMask)
+
+    portrait.roleBadge = createBadge(badges, 'BOTTOMRIGHT', 18)
+    portrait.roleIcon = portrait.roleBadge:CreateTexture(nil, 'ARTWORK')
+    portrait.roleIcon:SetSize(16, 16)
+    portrait.roleIcon:SetPoint('CENTER')
+
+    portrait.leaderIcon = badges:CreateTexture(nil, 'OVERLAY')
+    portrait.leaderIcon:SetSize(16, 16)
+    portrait.leaderIcon:SetPoint('TOPLEFT')
+    local leaderAtlas = 'UI-HUD-UnitFrame-Player-Group-LeaderIcon'
+    if hasAtlas(leaderAtlas) then
+        portrait.leaderIcon:SetAtlas(leaderAtlas)
+    else
+        portrait.leaderIcon:SetTexture('Interface\\GroupFrame\\UI-Group-LeaderIcon')
+    end
+    portrait.leaderIcon:Hide()
+    return portrait
+end
+
+addon.UnitFrameIdentity = Identity
