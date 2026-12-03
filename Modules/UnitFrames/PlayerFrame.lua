@@ -360,15 +360,17 @@ function PlayerFrameMixin:UpdateAuras()
 end
 
 function PlayerFrameMixin:UpdateAnimations()
-    local animate = (InCombatLockdown() or self.preview) and self:IsVisible()
+    local animate = (self.inCombat or self.preview) and self:IsVisible()
     self.health:SetAnimated(animate)
     self.mana:SetAnimated(animate and self.mana:IsShown())
     self.power:SetAnimated(animate and self.power:IsShown())
 end
 
 function PlayerFrameMixin:OnCombatChanged(event)
-    if event == 'PLAYER_REGEN_ENABLED' then self:PositionResources() end
+    -- Drive the visuals from the combat event itself, even if lockdown has yet to update.
+    self.inCombat = event == 'PLAYER_REGEN_DISABLED'
     self:UpdateAnimations()
+    if not self.inCombat then self:PositionResources() end
     self.status:UpdateThreat()
 end
 
@@ -406,6 +408,7 @@ function PlayerFrameMixin:Refresh()
 end
 
 function PlayerFrameMixin:OnShow()
+    self.inCombat = InCombatLockdown()
     for event in pairs(PLAYER_EVENTS) do registerEvent(self, event) end
     for event in pairs(PLAYER_UNIT_EVENTS) do registerEvent(self, event) end
     for event in pairs(STATUS_EVENTS) do registerEvent(self, event) end
