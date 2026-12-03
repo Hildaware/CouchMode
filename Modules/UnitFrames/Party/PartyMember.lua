@@ -319,7 +319,7 @@ local function createPartyMember(parent, unit, name)
 
     frame.prediction = addon.UnitFramePrediction.Create(frame)
     frame.status = addon.UnitFrameStatus.Create(frame)
-    Auras.Create(frame, true)
+    Auras.Create(frame, true, { sort = true, sortPartyDebuffs = true })
 
     frame:HookScript('OnShow', function(self)
         if self.preview then

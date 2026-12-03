@@ -1,7 +1,7 @@
 local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 
-local MEDIA = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\UnitBar'
+local MEDIA = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\UnitBar'
 local GLOW_TEXTURE = MEDIA .. 'CapGlow.tga'
 local ATLAS_SIZE = 128
 local ATLAS_TILE = 64

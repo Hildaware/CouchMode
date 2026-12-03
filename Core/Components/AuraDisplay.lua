@@ -116,13 +116,13 @@ function AuraDisplay.Create(parent, options)
     container:SetEditModePreviewEnabled(false)
     container:SetFlowLayoutAnchorPoint('TOPLEFT')
     container:SetFlowLayoutMaximumLineSize(math.huge)
-    for index, filter in ipairs(options.filters) do
+    for index, group in ipairs(options.filters) do
+        local filter, candidates = group, nil
+        if type(group) == 'table' then filter, candidates = group.filter, group.candidates end
         container:AddAuraGroup('group' .. index, filter, {
             maxFrameCount = options.maxCount,
-            -- Native containers have no Unsorted mode. Instance order avoids
-            -- their default caster/importance priorities and is the closest
-            -- available equivalent to the former enumeration order.
-            sortMethod = AuraContainerSortMethod.AuraInstanceIDOnly,
+            candidateFilters = candidates,
+            sortMethod = options.sortMethod or AuraContainerSortMethod.AuraInstanceIDOnly,
             initializeFrame = function(button)
                 initializeButton(button, options, row, options.debuff and filter == 'HARMFUL|RAID')
             end,

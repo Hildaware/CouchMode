@@ -18,11 +18,11 @@ local FILL_LOOP_DURATION = 4.0
 local FILL_OVERLAY_OPACITY = 0.4
 -- The blend masks feather one quarter of the tile and are balanced for this overlay opacity.
 local TILE_BLEND_FRACTION = 0.25
-local TILE_BLEND_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\UnitBarTileBlend'
+local TILE_BLEND_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\UnitBarTileBlend'
 local TILE_BLEND_START = TILE_BLEND_TEXTURE .. 'Start.tga'
 local TILE_BLEND_MIDDLE = TILE_BLEND_TEXTURE .. 'Middle.tga'
 local TILE_BLEND_END = TILE_BLEND_TEXTURE .. 'End.tga'
-local TRACK_GLOW_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\UnitBarGlow.tga'
+local TRACK_GLOW_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\UnitBarGlow.tga'
 local TRACK_GLOW_INSET_PIXELS = 3
 local TRACK_GLOW_PIXELS = 10
 local TRACK_GLOW_OFFSET_PIXELS = 4

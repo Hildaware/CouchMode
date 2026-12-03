@@ -155,8 +155,8 @@ end
 
 function nameplates.applyName(f, unit, plateType)
     local PlateType = nameplates.PlateType
-    local nameStr = UnitName(unit)
-    if type(nameStr) ~= "string" then nameStr = "" end
+    local nameStr, surname = UnitName(unit)
+    if type(nameStr) ~= "string" then nameStr, surname = "", nil end
 
     if plateType == PlateType.Full then
         local classification = UnitClassification(unit)
@@ -170,7 +170,7 @@ function nameplates.applyName(f, unit, plateType)
         else
             f.name:SetVertexColor(1, 1, 1)
         end
-        setNameText(f.name, nameStr)
+        setNameText(f.name, nameStr, surname)
         return
     end
 
@@ -182,7 +182,7 @@ function nameplates.applyName(f, unit, plateType)
         else
             f.name:SetVertexColor(UnitSelectionColor(unit))
         end
-        setNameText(f.name, nameStr)
+        setNameText(f.name, nameStr, surname)
         return
     end
 

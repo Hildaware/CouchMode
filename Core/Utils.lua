@@ -160,9 +160,16 @@ function addon.Utils.GetUnitNameColor(unit)
     return color or DEFAULT_NAME_COLOR
 end
 
-function addon.Utils.SetUnitNameText(fontString, text)
+function addon.Utils.SetUnitNameText(fontString, text, surname)
     if fontString.ClearText and addon.Utils.IsSecretValue(fontString:GetText()) then fontString:ClearText() end
-    fontString:SetText(text)
+    if addon.Utils.IsFlavor("forever") and type(surname) == "string"
+        and (addon.Utils.IsSecretValue(surname) or surname ~= "") then
+        -- The widget can format secret name parts without inspecting them in Lua.
+        local separator = Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR
+        fontString:SetFormattedText("%s%s%s", text, separator, surname)
+    else
+        fontString:SetText(text)
+    end
 end
 
 --- Splits a player's PvP display name into a title prefix, character name, and title suffix.

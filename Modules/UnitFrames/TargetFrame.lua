@@ -254,6 +254,7 @@ local function createTargetFrame()
     auras.unit = 'target'
     Auras.Create(auras, false, {
         width = target.health:GetWidth() - 2 * AURA_INSET,
+        sort = true,
         buffs = { 'HELPFUL' },
         debuffs = { 'HARMFUL' },
     })

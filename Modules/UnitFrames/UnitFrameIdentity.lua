@@ -3,7 +3,7 @@ local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local Bar = addon.UnitFrameBar
 local isSecret = addon.Utils.IsSecretValue
 
-local CUTOUT_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\PortraitCutout.tga'
+local CUTOUT_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\PortraitCutout.tga'
 local CUTOUT_SCALE = 128 / 120
 local CLASS_TEXTURE = 'Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES'
 -- Alpha samples from the bar halo, ordered from its outer edge toward the bar.
