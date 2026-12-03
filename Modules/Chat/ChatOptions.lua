@@ -220,11 +220,15 @@ function chat:BuildArgs()
             args = {
                 growthDirection = {
                     name = 'Growth Direction',
-                    desc = 'Choose the fixed edge that live chat grows away from.',
+                    desc = 'Choose whether live chat expands up or down as messages arrive.',
                     type = 'select', order = 20,
-                    values = { bottom = 'Bottom', top = 'Top' },
-                    get = function() return db().growthDirection or 'bottom' end,
-                    set = function(_, v) db().growthDirection = v; chat:ApplyLayout() end,
+                    values = { bottom = 'Up', top = 'Down' },
+                    sorting = { 'bottom', 'top' },
+                    get = function() return db().growthDirection == 'top' and 'top' or 'bottom' end,
+                    set = function(_, value)
+                        db().growthDirection = value
+                        chat:ApplyLayout()
+                    end,
                 },
                 maxLiveMessages = {
                     name = 'Live Messages',
