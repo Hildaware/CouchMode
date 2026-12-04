@@ -2,6 +2,7 @@ local addonName, core = ...
 
 ---@class CouchMode: AceAddon
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
+local isSecret = addon.Utils.IsSecretValue
 
 --#region ── Quest Utils ──────────────────────────────────────────────────────
 
@@ -86,7 +87,7 @@ local function getEntry(unit)
     -- takes precedence over both that data and any cached objective result.
     if UnitPlayerControlled(unit) then return nil end
     local guid = UnitGUID(unit)
-    if not guid then return nil end
+    if isSecret(guid) or not guid then return nil end
     if not questCache[guid] then
         if questCacheCount >= QUEST_CACHE_MAX then
             wipe(questCache)

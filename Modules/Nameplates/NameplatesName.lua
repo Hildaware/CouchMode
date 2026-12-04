@@ -221,6 +221,7 @@ local function getSubtitle(unitToken)
     end
 
     local guid = UnitGUID(unitToken)
+    if isSecret(guid) then guid = nil end
     if guid and subtitleCache[guid] then
         local data = subtitleCache[guid]
         return data.text, data.isGuild
@@ -230,7 +231,7 @@ local function getSubtitle(unitToken)
     local tooltipData = C_TooltipInfo.GetUnit(unitToken) -- Expensive call
     if tooltipData and tooltipData.lines and tooltipData.lines[2] then
         local text = tooltipData.lines[2].leftText
-        if text and text ~= "" and not text:match("^Level %d") then
+        if not isSecret(text) and text and text ~= "" and not text:match("^Level %d") then
             subtitle = text
             isGuild = false
         end
