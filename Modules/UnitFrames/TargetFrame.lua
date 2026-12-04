@@ -202,12 +202,6 @@ function TargetFrameMixin:ApplyMenuVisibility()
     self.menuVisibility = rule
 end
 
-local function openTargetMenu(frame)
-    if UnitPopup_OpenMenu then
-        UnitPopup_OpenMenu('TARGET', { ownerFrame = frame, unit = 'target', fromTargetFrame = true })
-    end
-end
-
 local function createTargetFrame()
     local target = CreateFrame('Button', nil, UIParent, 'SecureUnitButtonTemplate')
     Mixin(target, TargetFrameMixin)
@@ -217,8 +211,10 @@ local function createTargetFrame()
     target:SetFrameStrata('MEDIUM')
     target:SetClampedToScreen(true)
     target:EnableMouse(false)
-    local targetMenu = TargetFrame and TargetFrame:GetAttribute('menu-function')
-    SecureUnitButton_OnLoad(target, 'target', targetMenu or TargetFrame_OpenMenu or openTargetMenu)
+    target:RegisterForClicks('AnyUp')
+    target:SetAttribute('unit', target.unit)
+    target:SetAttribute('*type1', 'target')
+    target:SetAttribute('*type2', 'togglemenu')
     target:SetScript('OnEvent', function(self, event, unit)
         self[EVENTS[event]](self, event, unit)
     end)
