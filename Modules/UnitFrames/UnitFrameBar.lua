@@ -54,6 +54,7 @@ local function createFillSpark(frame, nativeFill)
     local edge = CreateFrame('Frame', nil, clip)
     edge:SetAllPoints(clip)
     edge:EnableMouse(false)
+    edge:SetAlpha(0)
     local spark = edge:CreateTexture(nil, 'OVERLAY')
     spark:SetPoint('TOPRIGHT', edge, 'TOPRIGHT')
     spark:SetPoint('BOTTOMRIGHT', edge, 'BOTTOMRIGHT')
@@ -221,7 +222,27 @@ function Bar.GetResourceWidth(health, gapFromHealth)
     return health:GetWidth() - health:GetEndDepth() - gapFromHealth
 end
 
-function BarMixin:SetBarValue(current, maximum, smooth)
+local notFullCurve
+
+local function sparkVisibility(style, current, maximum, unit, powerType)
+    if not isSecret(current) and not isSecret(maximum) then
+        return current > 0 and current < maximum and 1 or 0
+    end
+    if not unit or not (C_CurveUtil and C_CurveUtil.CreateCurve and Enum and Enum.LuaCurveType) then return 0 end
+    if not notFullCurve then
+        -- Allow a float rounding step at the full endpoint, as for player frame fading.
+        notFullCurve = addon.StatusBarBase.BuildVisibilityCurve(100 * (1 - 2 ^ -24))
+    end
+    if style == 'health' then
+        if not UnitHealthPercent then return 0 end
+        return UnitHealthPercent(unit, true, notFullCurve)
+    end
+    if not UnitPowerPercent then return 0 end
+    if isSecret(powerType) then powerType = nil end
+    return UnitPowerPercent(unit, powerType, false, notFullCurve)
+end
+
+function BarMixin:SetBarValue(current, maximum, smooth, unit, powerType)
     local restricted = isSecret(maximum)
     if restricted or maximum ~= self.publicMaximum then
         self.bar:SetMinMaxValues(0, maximum)
@@ -234,6 +255,7 @@ function BarMixin:SetBarValue(current, maximum, smooth)
     else
         self.bar:SetValue(current)
     end
+    self.spark:GetParent():SetAlpha(sparkVisibility(self.fillStyle, current, maximum, unit, powerType))
 end
 
 local function tintFill(fill, color)

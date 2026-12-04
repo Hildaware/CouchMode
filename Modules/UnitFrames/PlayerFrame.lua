@@ -306,7 +306,7 @@ function PlayerFrameMixin:UpdateHealth()
     else
         current, maximum = UnitHealth('player'), UnitHealthMax('player')
     end
-    self.health:SetBarValue(current, maximum)
+    self.health:SetBarValue(current, maximum, nil, 'player')
     self.healthText:SetFormattedText('%d / %d', current, maximum)
     self:UpdatePrediction()
     self:UpdateFade()
@@ -345,12 +345,12 @@ function PlayerFrameMixin:UpdatePower()
 
     if showMana then
         local current = self.preview and 76 or UnitPower('player', manaType)
-        player.mana:SetBarValue(current, manaMax)
+        player.mana:SetBarValue(current, manaMax, nil, 'player', manaType)
     end
     if showPower then
         local current = self.preview and 58 or UnitPower('player', powerType)
         setPowerColor(player, powerType, token)
-        player.power:SetBarValue(current, powerMax)
+        player.power:SetBarValue(current, powerMax, nil, 'player', powerType)
     end
     if visibilityChanged then
         player:PositionResources()

@@ -42,7 +42,7 @@ local EVENTS = {
 
 function TargetFrameMixin:UpdateHealth(_, unit)
     if isSecret(unit) or (unit and unit ~= 'target') or self.preview or not UnitExists('target') then return end
-    self.health:SetBarValue(UnitHealth('target'), UnitHealthMax('target'))
+    self.health:SetBarValue(UnitHealth('target'), UnitHealthMax('target'), nil, 'target')
 end
 
 function TargetFrameMixin:UpdateIdentity(_, unit)
