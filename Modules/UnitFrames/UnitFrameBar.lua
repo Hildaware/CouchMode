@@ -24,6 +24,9 @@ local TILE_BLEND_END = TILE_BLEND_TEXTURE .. 'End.tga'
 local GLOW_PADDING_PIXELS = 11
 local MANA_COLOR = { 0.16, 0.49, 0.88 }
 local MANA_HIGHLIGHT_COLOR = { 0.66, 0.88, 1.0 }
+local SPARK_WIDTH_PIXELS = 4
+local SPARK_FADE = CreateColor(1, 1, 1, 0)
+local SPARK_EDGE = CreateColor(1, 1, 1, 1)
 
 local FILL_STYLES = { health = HEALTH_FILL, mana = MANA_FILL, power = POWER_FILL }
 
@@ -37,6 +40,30 @@ local function createTrack(frame)
     background:SetAllPoints(frame)
     frame:ApplyBarMask(background)
     frame.endShape:AddContour(frame, 'BACKGROUND', -1, 0, 0, 0, 0)
+end
+
+local function createFillSpark(frame, nativeFill)
+    -- Clip the spark to the native fill so even tiny or secret values stay inside it.
+    local clip = CreateFrame('Frame', nil, frame.bar)
+    clip:SetAllPoints(nativeFill)
+    clip:SetClipsChildren(true)
+    clip:EnableMouse(false)
+    -- Draw above the flipbook tiles and the health prediction bars.
+    clip:SetFrameLevel(frame.bar:GetFrameLevel() + 2)
+
+    local edge = CreateFrame('Frame', nil, clip)
+    edge:SetAllPoints(clip)
+    edge:EnableMouse(false)
+    local spark = edge:CreateTexture(nil, 'OVERLAY')
+    spark:SetPoint('TOPRIGHT', edge, 'TOPRIGHT')
+    spark:SetPoint('BOTTOMRIGHT', edge, 'BOTTOMRIGHT')
+    spark:SetTexture(FLAT_BAR_TEXTURE)
+    spark:SetBlendMode('ADD')
+    spark:SetGradient('HORIZONTAL', SPARK_FADE, SPARK_EDGE)
+    spark:SetSnapToPixelGrid(false)
+    spark:SetTexelSnappingBias(0)
+    frame:ApplyBarMask(spark)
+    return spark
 end
 
 local function setFillAnimated(fill, animate)
@@ -227,18 +254,29 @@ local function setFillTint(self, r, g, b)
     tintFill(self.fill, self.fillTint)
 end
 
-function BarMixin:SetBarColor(r, g, b)
+local function setBarAndSparkColor(self, r, g, b)
     self.bar:SetStatusBarColor(r, g, b, 1)
+    if isSecret(r) or isSecret(g) or isSecret(b) then r, g, b = 1, 1, 1 end
+    local previous = self.sparkColor
+    if previous and previous[1] == r and previous[2] == g and previous[3] == b then return end
+    self.sparkColor = { r, g, b }
+    -- Keep saturated fills readable by lifting the darker channels slightly.
+    local red, green, blue = 0.18 + 0.82 * r, 0.18 + 0.82 * g, 0.18 + 0.82 * b
+    self.spark:SetGradient('HORIZONTAL', CreateColor(red, green, blue, 0), CreateColor(red, green, blue, 1))
+end
+
+function BarMixin:SetBarColor(r, g, b)
+    setBarAndSparkColor(self, r, g, b)
     setFillTint(self, r, g, b)
 end
 
 function BarMixin:SetPowerColor(r, g, b)
-    self.bar:SetStatusBarColor(r, g, b, 1)
+    setBarAndSparkColor(self, r, g, b)
     setFillTint(self, (r + 1) / 2, (g + 1) / 2, (b + 1) / 2)
 end
 
 function BarMixin:SetManaColor()
-    self.bar:SetStatusBarColor(unpack(MANA_COLOR))
+    setBarAndSparkColor(self, unpack(MANA_COLOR))
     setFillTint(self, unpack(MANA_HIGHLIGHT_COLOR))
 end
 
@@ -263,6 +301,7 @@ function BarMixin:SetFillStyle(style)
         self.fill.clip:Hide()
     end
     self.fillStyle = style
+    self.spark:SetAlpha(style == 'health' and 0.45 or 0.65)
 
     local fill = self:PrepareFillStyle(style)
     self.fill = fill or nil
@@ -276,6 +315,7 @@ end
 
 function BarMixin:RefreshArtwork()
     self.endShape:Refresh()
+    self.spark:SetWidth(SPARK_WIDTH_PIXELS * Bar.ScreenPixel(self))
     if self.fill then self.fill.layoutTiles() end
 end
 
@@ -325,6 +365,8 @@ function Bar.Create(parent, width, height, style, mask, endShape)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
     frame.bar = bar
+    frame.spark = createFillSpark(frame, texture)
+    frame.spark:SetWidth(SPARK_WIDTH_PIXELS * Bar.ScreenPixel(frame))
     frame.publicMaximum = 1
     frame.fills = {}
     frame:SetFillStyle(style)
