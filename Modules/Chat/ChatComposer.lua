@@ -20,13 +20,19 @@ function chat:IsComposerOpen()
     return self.composer and self.composer:IsShown() or false
 end
 
+local function setLabelFont(label, font, size)
+    if not label:SetFont(font, size, '') then
+        label:SetFontObject(GameFontHighlight)
+    end
+end
+
 function chat:ComposerButton(parent, label, width, height, action)
     local button = CreateFrame('Button', nil, parent)
     button:SetSize(width, height)
     addon.Components.NineSliceButton.Apply(button,
         'common-button-square-gray-up', 'common-button-square-gray-down')
-    button.label = button:CreateFontString(nil, 'ARTWORK')
-    button.label:SetFont(addon.Media.ResolveFont(db().msgFontFace), 20, '')
+    button.label = button:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+    setLabelFont(button.label, addon.Media.ResolveFont(db().msgFontFace), 20)
     button.label:SetPoint('TOPLEFT', 5, -3)
     button.label:SetPoint('BOTTOMRIGHT', -5, 3)
     button.label:SetJustifyH('CENTER')
@@ -205,7 +211,21 @@ local function showView(self, view)
         panel:SetShown(name == view)
     end
     Input:SetComposerInputShown(view == 'keyboard')
-    if view == 'replies' then self:RefreshComposerReplies() end
+    -- Reapply the configured font once the page is visible, after login-time construction.
+    local font = addon.Media.ResolveFont(db().msgFontFace)
+    if view == 'keyboard' then
+        for _, row in ipairs(frame.keyboardRows) do
+            for _, button in ipairs(row) do
+                setLabelFont(button.label, font, 20)
+            end
+        end
+    elseif view == 'replies' then
+        for _, button in ipairs(frame.replyButtons) do
+            setLabelFont(button.label, font, 17)
+        end
+        setLabelFont(frame.replyCount, font, 14)
+        self:RefreshComposerReplies()
+    end
     frame.legend:Refresh()
 end
 
