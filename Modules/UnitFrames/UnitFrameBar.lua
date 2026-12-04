@@ -242,13 +242,27 @@ local function sparkVisibility(style, current, maximum, unit, powerType)
     return UnitPowerPercent(unit, powerType, false, notFullCurve)
 end
 
-function BarMixin:SetBarValue(current, maximum, smooth, unit, powerType)
+function Bar.GetSmoothUpdates()
+    local profile = addon.db.profile
+    local settings = profile.unitFrames
+    if settings.smoothBars == nil then
+        local previous = profile.party.smoothBars
+        if previous ~= nil then
+            settings.smoothBars = previous
+            profile.party.smoothBars = nil
+        end
+    end
+    return settings.smoothBars ~= false
+end
+
+function BarMixin:SetBarValue(current, maximum, unit, powerType, immediate)
     local restricted = isSecret(maximum)
     if restricted or maximum ~= self.publicMaximum then
         self.bar:SetMinMaxValues(0, maximum)
         if restricted then self.publicMaximum = nil else self.publicMaximum = maximum end
     end
     local interpolation = Enum and Enum.StatusBarInterpolation
+    local smooth = unit and not immediate and Bar.GetSmoothUpdates()
     local mode = interpolation and (smooth and interpolation.ExponentialEaseOut or interpolation.Immediate)
     if mode then
         self.bar:SetValue(current, mode)
@@ -256,6 +270,10 @@ function BarMixin:SetBarValue(current, maximum, smooth, unit, powerType)
         self.bar:SetValue(current)
     end
     self.spark:GetParent():SetAlpha(sparkVisibility(self.fillStyle, current, maximum, unit, powerType))
+end
+
+function BarMixin:FinishBarUpdate()
+    if self.bar.SetToTargetValue then self.bar:SetToTargetValue() end
 end
 
 local function tintFill(fill, color)

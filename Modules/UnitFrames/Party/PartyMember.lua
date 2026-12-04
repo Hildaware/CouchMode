@@ -66,11 +66,6 @@ local function setPowerStyle(bar, powerType, token, altR, altG, altB)
     bar:SetPowerColor(r, g, b)
 end
 
-local function smoothBarsEnabled()
-    local profile = addon.db and addon.db.profile
-    return profile and profile.party and profile.party.smoothBars == true
-end
-
 local function percentText(label, unit, current, maximum, kind, powerType)
     if percentCurve then
         if kind == 'health' and UnitHealthPercent then
@@ -174,7 +169,7 @@ function PartyMember:UpdateHealth()
     if self.preview or not UnitExists(self.unit) then return end
     local unit = self.unit
     local current, maximum = UnitHealth(unit), UnitHealthMax(unit)
-    self.health:SetBarValue(current, maximum, smoothBarsEnabled(), unit)
+    self.health:SetBarValue(current, maximum, unit)
     setHealthColor(self.health, unit, current, maximum)
 
     local status = addon.UnitFrameStatus.GetHealthStatus(unit)
@@ -204,7 +199,7 @@ function PartyMember:UpdatePower()
     local unit = self.unit
     local powerType, token, altR, altG, altB = UnitPowerType(unit)
     local current, maximum = UnitPower(unit, powerType), UnitPowerMax(unit, powerType)
-    self.power:SetBarValue(current, maximum, smoothBarsEnabled(), unit, powerType)
+    self.power:SetBarValue(current, maximum, unit, powerType)
     setPowerStyle(self.power, powerType, token, altR, altG, altB)
     if not isSecret(maximum) and maximum == 0 then
         self.powerText:SetText('')

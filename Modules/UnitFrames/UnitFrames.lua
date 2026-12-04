@@ -1,6 +1,7 @@
 local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local unitFrames = addon:NewModule('UnitFrames', 'AceEvent-3.0')
+local Bar = addon.UnitFrameBar
 local EditMode = addon.EditMode
 local Identity = addon.UnitFrameIdentity
 local registerEvent = addon.Utils.RegisterEventIfValid
@@ -234,6 +235,22 @@ function unitFrames:GetDefaults()
     }
 end
 
+function unitFrames:SetSmoothBarUpdates(enabled)
+    db().smoothBars = enabled
+    if enabled then return end
+    if self.player then
+        self.player.health:FinishBarUpdate()
+        self.player.mana:FinishBarUpdate()
+        self.player.power:FinishBarUpdate()
+    end
+    if self.target then self.target.health:FinishBarUpdate() end
+    local party = addon:GetModule('Party')
+    for _, member in ipairs(party.frames or {}) do
+        member.health:FinishBarUpdate()
+        member.power:FinishBarUpdate()
+    end
+end
+
 function unitFrames:GetOptions()
     local partyKey, partyOptions = addon:GetModule('Party'):GetOptions()
     return 'unitFrames', {
@@ -270,6 +287,13 @@ function unitFrames:GetOptions()
                             db().nameFontScale = value
                             unitFrames:ApplyProtectedState()
                         end,
+                    },
+                    smoothBars = {
+                        name = 'Smooth Bar Updates',
+                        desc = 'Ease health, mana, and power changes on the player, party, and target frames.',
+                        type = 'toggle', order = 4,
+                        get = Bar.GetSmoothUpdates,
+                        set = function(_, value) unitFrames:SetSmoothBarUpdates(value) end,
                     },
                 },
             },

@@ -9,7 +9,6 @@ function party:GetDefaults()
     return {
         party = {
             enabled = true,
-            smoothBars = true,
             growthDirection = 'down',
             width = 430,
             scale = 1,
@@ -52,18 +51,6 @@ function party:GetOptions()
                         set = function(_, value)
                             db().enabled = value
                             party:ApplySettings()
-                        end,
-                    },
-                    smoothBars = {
-                        name = 'Smooth health and power bars',
-                        desc = 'Ease health and power changes over time instead of snapping to each new value.',
-                        type = 'toggle',
-                        order = 4,
-                        disabled = function() return not db().enabled end,
-                        get = function() return db().smoothBars end,
-                        set = function(_, value)
-                            db().smoothBars = value
-                            party:RefreshAll()
                         end,
                     },
                 },

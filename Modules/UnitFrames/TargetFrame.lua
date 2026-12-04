@@ -40,9 +40,9 @@ local EVENTS = {
     RAID_TARGET_UPDATE = 'UpdateRaidMarker',
 }
 
-function TargetFrameMixin:UpdateHealth(_, unit)
+function TargetFrameMixin:UpdateHealth(event, unit)
     if isSecret(unit) or (unit and unit ~= 'target') or self.preview or not UnitExists('target') then return end
-    self.health:SetBarValue(UnitHealth('target'), UnitHealthMax('target'), nil, 'target')
+    self.health:SetBarValue(UnitHealth('target'), UnitHealthMax('target'), 'target', nil, event == nil)
 end
 
 function TargetFrameMixin:UpdateIdentity(_, unit)
