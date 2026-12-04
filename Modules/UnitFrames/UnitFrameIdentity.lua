@@ -40,10 +40,10 @@ function Identity.ApplyNameFont(label, baseSize)
     return size
 end
 
-function Identity.CreateName(parent, bar, overlap)
+function Identity.CreateName(parent, bar)
     local name = Identity.CreateLabel(parent, Identity.NameSize)
     Identity.ApplyNameFont(name)
-    name:SetPoint('BOTTOMLEFT', bar, 'TOPLEFT', overlap + 2, Identity.NameGap)
+    name:SetPoint('BOTTOMLEFT', bar, 'TOPLEFT', Identity.BarOverlap + 2, Identity.NameGap)
     name:SetPoint('BOTTOMRIGHT', bar, 'TOPRIGHT', -2, Identity.NameGap)
     name:SetJustifyH('LEFT')
     return name
@@ -56,10 +56,8 @@ function Identity.SetName(label, name, class)
 end
 
 function Identity.GetUnitName(unit)
-    local name, surname = UnitName(unit)
-    if addon.Utils.IsFlavor('forever') and UnitNameUnmodified then
-        name, surname = UnitNameUnmodified(unit)
-    end
+    local getName = addon.Utils.IsFlavor('forever') and UnitNameUnmodified or UnitName
+    local name, surname = getName(unit)
     if NameUtil and NameUtil.GetFullNameWithoutRealm and not isSecret(name) and not isSecret(surname) then
         name = NameUtil.GetFullNameWithoutRealm(name, surname)
     end

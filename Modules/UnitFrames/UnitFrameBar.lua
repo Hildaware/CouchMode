@@ -1,6 +1,5 @@
 local addonName = ...
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
-local StatusBarBase = addon.StatusBarBase
 local Shape = addon.UnitFrameBarShape
 local isSecret = addon.Utils.IsSecretValue
 
@@ -22,15 +21,7 @@ local TILE_BLEND_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\M
 local TILE_BLEND_START = TILE_BLEND_TEXTURE .. 'Start.tga'
 local TILE_BLEND_MIDDLE = TILE_BLEND_TEXTURE .. 'Middle.tga'
 local TILE_BLEND_END = TILE_BLEND_TEXTURE .. 'End.tga'
-local TRACK_GLOW_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\UnitBarGlow.tga'
-local TRACK_GLOW_INSET_PIXELS = 3
-local TRACK_GLOW_PIXELS = 10
-local TRACK_GLOW_OFFSET_PIXELS = 4
-local TRACK_INNER_FEATHER_PIXELS = 5
-local TRACK_EDGE = (TRACK_GLOW_PIXELS + TRACK_INNER_FEATHER_PIXELS) / 32
-local TRACK_COORDS = { 0, TRACK_EDGE, 1 - TRACK_EDGE, 1 }
-local TRACK_X_ANCHORS = { 'LEFT', 'LEFT', 'RIGHT', 'RIGHT' }
-local TRACK_Y_ANCHORS = { 'TOP', 'TOP', 'BOTTOM', 'BOTTOM' }
+local GLOW_PADDING_PIXELS = 11
 local MANA_COLOR = { 0.16, 0.49, 0.88 }
 local MANA_HIGHLIGHT_COLOR = { 0.66, 0.88, 1.0 }
 
@@ -38,57 +29,14 @@ local FILL_STYLES = { health = HEALTH_FILL, mana = MANA_FILL, power = POWER_FILL
 
 Bar.ScreenPixel = Shape.ScreenPixel
 
-local function createTrack(frame, background)
+local function createTrack(frame)
+    local background = frame:CreateTexture(nil, 'BACKGROUND')
     background:SetTexture(FLAT_BAR_TEXTURE)
     background:SetVertexColor(1, 1, 1, 0.2)
     background:SetSnapToPixelGrid(true)
-    background:ClearAllPoints()
     background:SetAllPoints(frame)
     frame:ApplyBarMask(background)
-    if frame.endShape then
-        frame.endShape:AddContour(frame, 'BACKGROUND', -1, 0, 0, 0, 0)
-        return
-    end
-
-    local pieces = {}
-    for row = 1, 3 do
-        pieces[row] = {}
-        for column = 1, 3 do
-            if row ~= 2 or column ~= 2 then
-                local texture = frame:CreateTexture(nil, 'BACKGROUND', nil, -1)
-                texture:SetTexture(TRACK_GLOW_TEXTURE)
-                texture:SetTexCoord(TRACK_COORDS[column], TRACK_COORDS[column + 1], TRACK_COORDS[row], TRACK_COORDS[row + 1])
-                texture:SetSnapToPixelGrid(true)
-                if frame.portraitMask then texture:AddMaskTexture(frame.portraitMask) end
-                pieces[row][column] = texture
-            end
-        end
-    end
-
-    function frame:RefreshTrack()
-        local width, height = self:GetSize()
-        if width <= 0 or height <= 0 then return end
-        local pixel = Bar.ScreenPixel(self)
-        local inset = math.min(TRACK_GLOW_INSET_PIXELS * pixel, width / 4, height / 4)
-        local glow = TRACK_GLOW_PIXELS * pixel
-        local offset = TRACK_GLOW_OFFSET_PIXELS * pixel - inset
-        local haloSpan = math.min(width, height) + 2 * offset
-        -- The inner fade reaches under the track while leaving room between opposite sides.
-        local feather = math.min(TRACK_INNER_FEATHER_PIXELS * pixel, math.max(0, (haloSpan - pixel) / 2))
-        local outerEdge, innerEdge = glow + offset, feather - offset
-        local x = { -outerEdge, innerEdge, -innerEdge, outerEdge }
-        local y = { outerEdge, -innerEdge, innerEdge, -outerEdge }
-        for row = 1, 3 do
-            for column, texture in pairs(pieces[row]) do
-                texture:ClearAllPoints()
-                texture:SetPoint('TOPLEFT', self, TRACK_Y_ANCHORS[row] .. TRACK_X_ANCHORS[column], x[column], y[row])
-                texture:SetPoint('BOTTOMRIGHT', self, TRACK_Y_ANCHORS[row + 1] .. TRACK_X_ANCHORS[column + 1],
-                    x[column + 1], y[row + 1])
-            end
-        end
-    end
-    frame:HookScript('OnSizeChanged', frame.RefreshTrack)
-    frame:RefreshTrack()
+    frame.endShape:AddContour(frame, 'BACKGROUND', -1, 0, 0, 0, 0)
 end
 
 local function setFillAnimated(fill, animate)
@@ -112,7 +60,7 @@ local function createFlipbookFill(frame, art)
     local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(art.atlas)
     if not atlas then return end
     -- Profession skill sheets have 34-pixel cells and can vary in row count.
-    local rows = art.rows or math.floor(atlas.height / art.frameHeight)
+    local rows = math.floor(atlas.height / art.frameHeight)
     if rows < 1 then return end
     local frameCount = art.columns * rows
     local duration = art.duration or FILL_LOOP_DURATION
@@ -134,15 +82,17 @@ local function createFlipbookFill(frame, art)
     }
     local frameHeight = atlas.height / rows
     local frameAspect = (atlas.width / art.columns) / frameHeight
+    local layoutWidth, layoutHeight, layoutPixel
 
     local function layoutTiles()
         local width, height = bar:GetSize()
         if width <= 0 or height <= 0 then return end
+        local pixel = Bar.ScreenPixel(bar)
+        if width == layoutWidth and height == layoutHeight and pixel == layoutPixel then return end
         local artPixel = height / frameHeight
         local textureWidth = height * frameAspect
         local leftCrop = art.leftCropPixels * artPixel
         local rightCrop = (art.rightCropPixels or 0) * artPixel
-        local pixel = Bar.ScreenPixel(bar)
         local tileWidth = math.floor((textureWidth - leftCrop - rightCrop) / pixel) * pixel
         if tileWidth <= 0 then return end
         local tileStep = art.blendTiles and tileWidth * (1 - TILE_BLEND_FRACTION) or tileWidth
@@ -213,6 +163,7 @@ local function createFlipbookFill(frame, art)
         if needsTiles then
             setFillAnimated(fill, fill.isAnimating)
         end
+        layoutWidth, layoutHeight, layoutPixel = width, height, pixel
     end
 
     fill.layoutTiles = layoutTiles
@@ -220,7 +171,7 @@ local function createFlipbookFill(frame, art)
 end
 
 function Bar.GetGlowPadding(frame)
-    return (TRACK_GLOW_PIXELS + TRACK_GLOW_OFFSET_PIXELS - TRACK_GLOW_INSET_PIXELS) * Bar.ScreenPixel(frame)
+    return GLOW_PADDING_PIXELS * Bar.ScreenPixel(frame)
 end
 
 function Bar.GetHealthHeight(frame)
@@ -244,7 +195,11 @@ function Bar.GetResourceWidth(health, gapFromHealth)
 end
 
 function BarMixin:SetBarValue(current, maximum, smooth)
-    self.bar:SetMinMaxValues(0, maximum)
+    local restricted = isSecret(maximum)
+    if restricted or maximum ~= self.publicMaximum then
+        self.bar:SetMinMaxValues(0, maximum)
+        if restricted then self.publicMaximum = nil else self.publicMaximum = maximum end
+    end
     local interpolation = Enum and Enum.StatusBarInterpolation
     local mode = interpolation and (smooth and interpolation.ExponentialEaseOut or interpolation.Immediate)
     if mode then
@@ -263,7 +218,7 @@ local function tintFill(fill, color)
     end
 end
 
-function BarMixin:SetFillTint(r, g, b)
+local function setFillTint(self, r, g, b)
     local previous = self.fillTint
     if previous and not isSecret(previous[1]) and not isSecret(previous[2]) and not isSecret(previous[3])
         and not isSecret(r) and not isSecret(g) and not isSecret(b)
@@ -274,17 +229,17 @@ end
 
 function BarMixin:SetBarColor(r, g, b)
     self.bar:SetStatusBarColor(r, g, b, 1)
-    self:SetFillTint(r, g, b)
+    setFillTint(self, r, g, b)
 end
 
 function BarMixin:SetPowerColor(r, g, b)
     self.bar:SetStatusBarColor(r, g, b, 1)
-    self:SetFillTint((r + 1) / 2, (g + 1) / 2, (b + 1) / 2)
+    setFillTint(self, (r + 1) / 2, (g + 1) / 2, (b + 1) / 2)
 end
 
 function BarMixin:SetManaColor()
     self.bar:SetStatusBarColor(unpack(MANA_COLOR))
-    self:SetFillTint(unpack(MANA_HIGHLIGHT_COLOR))
+    setFillTint(self, unpack(MANA_HIGHLIGHT_COLOR))
 end
 
 function BarMixin:SetAnimated(animate)
@@ -320,11 +275,7 @@ function BarMixin:SetFillStyle(style)
 end
 
 function BarMixin:RefreshArtwork()
-    if self.endShape then
-        self.endShape:Refresh()
-    else
-        self:RefreshTrack()
-    end
+    self.endShape:Refresh()
     if self.fill then self.fill.layoutTiles() end
 end
 
@@ -333,12 +284,12 @@ function BarMixin:SetEndShape(kind)
 end
 
 function BarMixin:GetEndDepth()
-    return self.endShape and self.endShape:GetDepth() or 0
+    return self.endShape:GetDepth()
 end
 
 function BarMixin:ApplyBarMask(texture)
     if self.portraitMask then texture:AddMaskTexture(self.portraitMask) end
-    if self.endShape then self.endShape:ApplyMask(texture) end
+    self.endShape:ApplyMask(texture)
 end
 
 function BarMixin:CreateContour(outset, r, g, b)
@@ -357,27 +308,27 @@ function BarMixin:CreateOverlay()
 end
 
 function Bar.Create(parent, width, height, style, mask, endShape)
-    local gui = StatusBarBase.CreateBarUI({ parent = parent })
-    local frame = gui.frame
+    local frame = CreateFrame('Frame', nil, parent)
     Mixin(frame, BarMixin)
-    frame.bar = gui.bar.bar
     frame:SetSize(width, height)
     frame.portraitMask = mask
-    if endShape then frame.endShape = Shape.Create(frame, mask, endShape) end
-    gui.label:Hide()
-    gui.border:Hide()
-    createTrack(frame, gui.bg)
+    frame.endShape = Shape.Create(frame, mask, endShape)
+    createTrack(frame)
 
-    if style then
-        frame.fills = {}
-        frame.bar:SetStatusBarTexture(FLAT_BAR_TEXTURE)
-        frame:ApplyBarMask(frame.bar:GetStatusBarTexture())
-        frame:SetFillStyle(style)
-        frame:HookScript('OnSizeChanged', function(self)
-            if self.endShape then self.endShape:Refresh() end
-            if self.fill then self.fill.layoutTiles() end
-        end)
-    end
+    local bar = CreateFrame('StatusBar', nil, frame)
+    bar:SetAllPoints(frame)
+    bar:SetFrameLevel(frame:GetFrameLevel() + 1)
+    bar:SetStatusBarTexture(FLAT_BAR_TEXTURE)
+    local texture = bar:GetStatusBarTexture()
+    texture:SetDesaturated(true)
+    frame:ApplyBarMask(texture)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    frame.bar = bar
+    frame.publicMaximum = 1
+    frame.fills = {}
+    frame:SetFillStyle(style)
+    frame:HookScript('OnSizeChanged', BarMixin.RefreshArtwork)
     return frame
 end
 

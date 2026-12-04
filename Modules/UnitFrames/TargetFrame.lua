@@ -171,7 +171,9 @@ end
 function TargetFrameMixin:SetState(enabled, preview, editing)
     if self.enabled ~= enabled then
         if enabled then
-            for event in pairs(EVENTS) do registerEvent(self, event) end
+            for event in pairs(EVENTS) do
+                if event ~= 'UNIT_AURA' or not self.auras.auraRows then registerEvent(self, event) end
+            end
         else
             self:UnregisterAllEvents()
         end

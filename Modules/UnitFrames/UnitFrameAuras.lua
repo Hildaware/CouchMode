@@ -175,11 +175,11 @@ local function anchorAuraRow(icons, row, anchor, point, x, y)
     end
 end
 
-local function anchorAuraRows(frame, buffsAnchor, debuffsAnchor, buffsY, debuffsY)
+local function anchorAuraRows(frame, buffsAnchor, debuffsAnchor, buffsY)
     local rows = frame.auraRows
     anchorAuraRow(frame.buffIcons, rows and rows.buffs, buffsAnchor, 'TOPRIGHT', 5, buffsY or 0)
     anchorAuraRow(frame.debuffIcons, rows and rows.debuffs, debuffsAnchor or buffsAnchor,
-        'TOPRIGHT', 5, debuffsY or -(AURA_SIZE + AURA_GAP))
+        'TOPRIGHT', 5, -(AURA_SIZE + AURA_GAP))
 end
 
 local function anchorAuraRowsBelow(frame, anchor, inset, gap)
@@ -218,7 +218,6 @@ end
 
 local function showPreviewAuraRow(icons, auras)
     for i, icon in ipairs(icons) do
-        clearAuraIcon(icon)
         local aura = auras and auras[i]
         if aura then
             icon.previewSpellID = aura.spellID
@@ -241,7 +240,6 @@ local function showPreviewAuraRow(icons, auras)
 end
 
 local function getAuras(unit, filter, maxCount, sortRule)
-    if not addon.Utils.CanReadAuras() then return {} end
     if C_UnitAuras and C_UnitAuras.GetUnitAuras then
         if sortRule then return C_UnitAuras.GetUnitAuras(unit, filter, maxCount, sortRule) or {} end
         return C_UnitAuras.GetUnitAuras(unit, filter, maxCount) or {}
@@ -256,10 +254,10 @@ local function getAuras(unit, filter, maxCount, sortRule)
         end
     elseif UnitAura then
         for i = 1, maxCount do
-            local name, icon, applications, dispelName, duration, expirationTime = UnitAura(unit, i, filter)
+            local name, icon, applications, _, duration, expirationTime = UnitAura(unit, i, filter)
             if not name then break end
             auras[#auras + 1] = { icon = icon, applications = applications,
-                dispelName = dispelName, duration = duration, expirationTime = expirationTime }
+                duration = duration, expirationTime = expirationTime }
         end
     end
     return auras
@@ -307,8 +305,6 @@ local function showAuraRow(frame, icons, filters)
                 icon.auraIndex = not sortRule and auraIndex or nil
                 icon.auraFilter = filter
                 icon.texture:SetTexture(aura.icon)
-                icon.cooldown:SetCooldown(0, 0)
-                icon.cooldown:Hide()
                 if canDeduplicate and C_UnitAuras and C_UnitAuras.GetAuraDuration
                     and icon.cooldown.SetCooldownFromDurationObject then
                     icon.cooldown:SetCooldownFromDurationObject(C_UnitAuras.GetAuraDuration(frame.unit, id))
@@ -317,6 +313,9 @@ local function showAuraRow(frame, icons, filters)
                     and aura.duration and aura.duration > 0 and aura.expirationTime then
                     icon.cooldown:SetCooldown(aura.expirationTime - aura.duration, aura.duration)
                     icon.cooldown:Show()
+                else
+                    icon.cooldown:SetCooldown(0, 0)
+                    icon.cooldown:Hide()
                 end
                 icon.dispellable = false
                 if icon.isDebuff then
@@ -362,6 +361,10 @@ local function updateAuraRows(frame, rebuild)
         addon.AuraDisplay.SetUnit(frame.auraRows.debuffs, unit, rebuild)
         return
     end
+    if not addon.Utils.CanReadAuras() then
+        clearAuraRows(frame)
+        return
+    end
     showAuraRow(frame, frame.buffIcons, frame.auraBuffFilters)
     showAuraRow(frame, frame.debuffIcons, frame.auraDebuffFilters)
 end
@@ -372,16 +375,19 @@ local function showPreview(frame, buffs, debuffs)
     showPreviewAuraRow(frame.debuffIcons, debuffs)
 end
 
-local function updatePreviewCooldowns(frame, now)
-    for _, icons in ipairs({ frame.buffIcons, frame.debuffIcons }) do
-        for _, icon in ipairs(icons) do
-            if icon.previewEnds and now >= icon.previewEnds then
-                icon.previewEnds = now + icon.previewDuration
-                icon.cooldown:SetCooldown(now, icon.previewDuration)
-                icon.cooldown:Show()
-            end
+local function updatePreviewAuraRow(icons, now)
+    for _, icon in ipairs(icons) do
+        if icon.previewEnds and now >= icon.previewEnds then
+            icon.previewEnds = now + icon.previewDuration
+            icon.cooldown:SetCooldown(now, icon.previewDuration)
+            icon.cooldown:Show()
         end
     end
+end
+
+local function updatePreviewCooldowns(frame, now)
+    updatePreviewAuraRow(frame.buffIcons, now)
+    updatePreviewAuraRow(frame.debuffIcons, now)
 end
 
 addon.UnitFrameAuras = {

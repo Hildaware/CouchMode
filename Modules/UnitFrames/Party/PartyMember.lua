@@ -140,7 +140,6 @@ function PartyMember:UpdatePercentVisibility()
     self.powerText:SetAlpha(alpha)
 end
 
-
 function PartyMember:UpdateLeader()
     if self.preview then return end
     local leader = UnitExists(self.unit) and UnitIsGroupLeader and UnitIsGroupLeader(self.unit)
@@ -183,6 +182,21 @@ function PartyMember:UpdateHealth()
     if status then return end
     self.prediction:Refresh()
     percentText(self.healthText, unit, current, maximum, 'health')
+end
+
+function PartyMember:UpdateLifeState()
+    self:UpdateHealth()
+    self:UpdateCombat()
+    self.status:Refresh()
+end
+
+function PartyMember:UpdatePrediction()
+    if not self.preview and not self.healthStatus then self.prediction:Refresh() end
+end
+
+function PartyMember:UpdatePresence()
+    self.status:UpdatePresence()
+    self.status:UpdateRange()
 end
 
 function PartyMember:UpdatePower()
@@ -312,7 +326,7 @@ local function createPartyMember(parent, unit, name)
     frame.identity.badges:SetFrameLevel(frame.healthOverlay:GetFrameLevel())
     frame.healthText = createPercentLabel(frame.healthOverlay)
     frame.powerText = createPercentLabel(powerOverlay)
-    frame.name = Identity.CreateName(frame, frame.health, Identity.BarOverlap)
+    frame.name = Identity.CreateName(frame, frame.health)
     frame.statusText = Identity.CreateLabel(powerOverlay, 11)
     frame.statusText:SetPoint('TOPLEFT', frame.power, 'BOTTOMLEFT', Identity.BarOverlap + 4, -3)
     frame.statusText:SetTextColor(0.85, 0.85, 0.85)

@@ -47,15 +47,18 @@ function ShapeMixin:ApplyMask(texture)
     if self.leftMask then texture:AddMaskTexture(self.leftMask) end
 end
 
-function ShapeMixin:Refresh()
+function ShapeMixin:Refresh(force)
     local bar = self.bar
-    local height = bar:GetHeight()
-    self.mask:SetSize(self:GetDepth(), height)
+    local width, height = bar:GetSize()
+    local pixel = Shape.ScreenPixel(bar)
+    if not force and width == self.width and height == self.height and pixel == self.pixel then return end
+    self.width, self.height, self.pixel = width, height, pixel
+    self.mask:SetSize(height * self.art.depth, height)
     local leftWidth = self.leftMask and 2 or 1
     if self.leftMask then self.leftMask:SetSize(height * KINDS.point.depth, height) end
 
     for _, contour in ipairs(self.contours) do
-        local outset = contour.outset * Shape.ScreenPixel(bar)
+        local outset = contour.outset * pixel
         local artHeight = height + 2 * outset
         local pad = artHeight / 2
         -- Extend the slants by the extra height so an expanded contour also shares the bevel.
@@ -66,7 +69,7 @@ function ShapeMixin:Refresh()
         contour.right:ClearAllPoints()
         contour.right:SetPoint('TOPRIGHT', bar, 'TOPRIGHT', pad + rightOutset, pad + outset)
         contour.right:SetSize(2 * artHeight, 2 * artHeight)
-        contour.body:SetShown(bar:GetWidth() + outset + rightOutset > (leftWidth + 1) * artHeight)
+        contour.body:SetShown(width + outset + rightOutset > (leftWidth + 1) * artHeight)
     end
 end
 
@@ -78,7 +81,7 @@ function ShapeMixin:SetKind(kind)
     for _, contour in ipairs(self.contours) do
         setTile(contour.right, art.x, art.y)
     end
-    self:Refresh()
+    self:Refresh(true)
 end
 
 function ShapeMixin:AddContour(parent, layer, sublevel, outset, r, g, b)
@@ -97,7 +100,7 @@ function ShapeMixin:AddContour(parent, layer, sublevel, outset, r, g, b)
     body:SetPoint('TOPLEFT', left, 'TOPRIGHT')
     body:SetPoint('BOTTOMRIGHT', right, 'BOTTOMLEFT')
     self.contours[#self.contours + 1] = { left = left, body = body, right = right, outset = outset }
-    self:Refresh()
+    self:Refresh(true)
 end
 
 local function createMask(bar, side)

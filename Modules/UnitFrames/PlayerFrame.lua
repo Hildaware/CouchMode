@@ -5,7 +5,6 @@ local Identity = addon.UnitFrameIdentity
 local Auras = addon.UnitFrameAuras
 local Status = addon.UnitFrameStatus
 local Prediction = addon.UnitFramePrediction
-local Animations = addon.Animations
 local isSecret = addon.Utils.IsSecretValue
 local registerEvent = addon.Utils.RegisterEventIfValid
 
@@ -16,9 +15,8 @@ local HEALTH_TEXT_MAX_SIZE = 11
 local STATUS_TEXT_WIDTH = 76
 local FRIENDLY_HEALTH = { 0.2, 0.8, 0.2 }
 local DEFAULT_POWER_COLOR = { r = 0, g = 0.4, b = 1 }
-local FADE_DURATION = 0.25
 
-local PlayerFrameMixin = {}
+local PlayerFrameMixin = CreateFromMixins(addon.PlayerFrameFade)
 local PLAYER_EVENTS = {
     PLAYER_ENTERING_WORLD = 'OnEnteringWorld',
     LOADING_SCREEN_DISABLED = 'QueueFadeRefresh',
@@ -193,7 +191,7 @@ local function createPlayerFrame()
     player.healthText = Identity.CreateLabel(healthOverlay, HEALTH_TEXT_MAX_SIZE)
     player.healthText:SetJustifyH('RIGHT')
     player.healthText:Hide()
-    player.name = Identity.CreateName(player, player.barStack, Identity.BarOverlap)
+    player.name = Identity.CreateName(player, player.barStack)
     player.statusText = Identity.CreateLabel(player, HEALTH_TEXT_MAX_SIZE)
     player.statusText:SetPoint('BOTTOMRIGHT', player.barStack, 'TOPRIGHT', -2, Identity.NameGap)
     player.statusText:SetWidth(STATUS_TEXT_WIDTH)
@@ -301,109 +299,6 @@ function PlayerFrameMixin:OnRosterChanged()
     self:UpdateAuras()
 end
 
-local notFullCurve
-local function getNotFullCurve()
-    if not notFullCurve and C_CurveUtil and C_CurveUtil.CreateCurve and Enum.LuaCurveType then
-        -- Allow one float rounding step at the full-resource endpoint.
-        notFullCurve = addon.StatusBarBase.BuildVisibilityCurve(100 * (1 - 2 ^ -24))
-    end
-    return notFullCurve
-end
-
-local function healthVisibility()
-    local maximum = UnitHealthMax('player')
-    if not isSecret(maximum) and maximum <= 0 then return 1 end
-    local missing = UnitHealthMissing and UnitHealthMissing('player', false)
-    if not isSecret(missing) and type(missing) == 'number' then return missing <= 0 and 0 or 1 end
-
-    local current = UnitHealth('player', false)
-    if not isSecret(current) and not isSecret(maximum) then
-        return current >= maximum and 0 or 1
-    end
-    local curve = getNotFullCurve()
-    if curve and UnitHealthPercent then return UnitHealthPercent('player', false, curve) end
-    return 1
-end
-
-local function manaVisibility()
-    local manaType = Enum.PowerType.Mana
-    local maximum = UnitPowerMax('player', manaType)
-    if not isSecret(maximum) and maximum == 0 then return 0 end
-    local missing = UnitPowerMissing and UnitPowerMissing('player', manaType, false)
-    if not isSecret(missing) and type(missing) == 'number' then return missing <= 0 and 0 or 1 end
-
-    local current = UnitPower('player', manaType)
-    if not isSecret(current) and not isSecret(maximum) then
-        return current >= maximum and 0 or 1
-    end
-    local curve = getNotFullCurve()
-    if curve and UnitPowerPercent then return UnitPowerPercent('player', manaType, false, curve) end
-    return 1
-end
-
-function PlayerFrameMixin:GetFadeAlpha()
-    local settings = addon.db.profile.unitFrames.playerFade
-    if not settings.enabled or self.inCombat or self.preview or addon.Utils.IsInInstance()
-        or (EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive()) then
-        return 1
-    end
-
-    local healthAlpha = healthVisibility()
-    local restrictedHealth = isSecret(healthAlpha)
-    if not restrictedHealth and healthAlpha ~= 0 then return 1 end
-
-    return Animations.MaxAlpha(healthAlpha, manaVisibility())
-end
-
-function PlayerFrameMixin:UpdateFade()
-    if not self:IsVisible() then return end
-    self:SetFadeAlpha(self:GetFadeAlpha())
-end
-
-function PlayerFrameMixin:SetFadeAlpha(alpha)
-    local restricted = isSecret(alpha)
-    if restricted and self.fade then
-        self.queuedFadeAlpha = alpha
-        return
-    end
-    self.queuedFadeAlpha = nil
-    local faded = not restricted and alpha == 0
-    local wasRestricted = self.restrictedFade
-    if not restricted and not wasRestricted and self.faded == faded then return end
-    local changed = self.faded ~= faded
-    self.restrictedFade = restricted
-    self.faded = faded
-
-    if self.fade then self.fade:Cancel() end
-    if changed and not faded then
-        if not InCombatLockdown() then self:EnableMouse(true) end
-        if not self.status:IsShown() then
-            self.status:Show()
-            self:UpdateAuras()
-        end
-    end
-    self.fade = Animations.FadeTo(self, alpha, FADE_DURATION, function()
-        self.fade = nil
-        if faded then
-            if not InCombatLockdown() then self:EnableMouse(false) end
-            self.status:Hide()
-            self:UpdateAuras()
-        end
-        local queued = self.queuedFadeAlpha
-        self.queuedFadeAlpha = nil
-        if type(queued) == 'number' then self:SetFadeAlpha(queued) end
-    end)
-end
-
-function PlayerFrameMixin:QueueFadeRefresh()
-    if self.fadeRefreshPending then return end
-    self.fadeRefreshPending = true
-    C_Timer.After(0, function()
-        self.fadeRefreshPending = nil
-        self:UpdateFade()
-    end)
-end
-
 function PlayerFrameMixin:UpdateHealth()
     local current, maximum
     if self.preview then
@@ -466,7 +361,7 @@ end
 
 function PlayerFrameMixin:UpdateAuras()
     local auras = self.auras
-    if (not self.faded or self.fade) and IsInGroup() and not IsInRaid() then
+    if not self:IsFullyFaded() and IsInGroup() and not IsInRaid() then
         auras:Show()
         Auras.Update(auras)
     elseif auras:IsShown() then
@@ -533,7 +428,9 @@ end
 function PlayerFrameMixin:OnShow()
     self.inCombat = InCombatLockdown()
     for event in pairs(PLAYER_EVENTS) do registerEvent(self, event) end
-    for event in pairs(PLAYER_UNIT_EVENTS) do registerEvent(self, event) end
+    for event in pairs(PLAYER_UNIT_EVENTS) do
+        if event ~= 'UNIT_AURA' or not self.auras.auraRows then registerEvent(self, event) end
+    end
     for event in pairs(STATUS_EVENTS) do registerEvent(self, event) end
     for event in pairs(STATUS_UNIT_EVENTS) do registerEvent(self, event) end
     self:Refresh()
@@ -542,10 +439,7 @@ end
 
 function PlayerFrameMixin:OnHide()
     self:UnregisterAllEvents()
-    if self.fade then self.fade:Cancel() end
-    self.fade, self.faded, self.restrictedFade = nil, nil, nil
-    self.queuedFadeAlpha = nil
-    self:SetAlpha(1)
+    self:ResetFade()
     self.auras:Hide()
     Auras.Clear(self.auras)
     self.prediction:Clear()

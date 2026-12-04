@@ -4,6 +4,7 @@
     <Include file='UnitFrameIdentity.lua'/>
     <Include file='UnitFrameAuras.lua'/>
     <Include file='UnitFrameMarkerMenu.lua'/>
+    <Include file='PlayerFrameFade.lua'/>
     <Include file='PlayerFrame.lua'/>
     <Include file='TargetFrame.lua'/>
     <Include file='UnitFrames.lua'/>

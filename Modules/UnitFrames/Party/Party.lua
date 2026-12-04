@@ -2,7 +2,9 @@ local addonName = ...
 
 local addon = LibStub('AceAddon-3.0'):GetAddon(addonName)
 local EditMode = addon.EditMode
+local Bar = addon.UnitFrameBar
 local isSecret = addon.Utils.IsSecretValue
+local registerEvent = addon.Utils.RegisterEventIfValid
 
 ---@class PartyModule: AceModule
 local party = addon:NewModule('Party', 'AceEvent-3.0')
@@ -20,10 +22,40 @@ local DEFAULT_Y = -180
 local editModeDefault = { point = DEFAULT_POINT, x = DEFAULT_X, y = DEFAULT_Y }
 local growthOffset = 0
 local VISIBILITY_RULE = '[group:raid] hide; [group:party] show; hide'
+local MEMBER_EVENTS = {
+    UNIT_HEALTH = 'UpdateHealth',
+    UNIT_MAXHEALTH = 'UpdateHealth',
+    UNIT_CONNECTION = 'UpdateLifeState',
+    UNIT_FLAGS = 'UpdateLifeState',
+    UNIT_POWER_UPDATE = 'UpdatePower',
+    UNIT_MAXPOWER = 'UpdatePower',
+    UNIT_DISPLAYPOWER = 'UpdatePower',
+    UNIT_AURA = 'UpdateAuras',
+    UNIT_NAME_UPDATE = 'UpdateIdentity',
+    UNIT_LEVEL = 'UpdateIdentity',
+    UNIT_PORTRAIT_UPDATE = 'UpdateIdentity',
+    UNIT_MODEL_CHANGED = 'UpdateIdentity',
+    UNIT_HEAL_PREDICTION = 'UpdatePrediction',
+    UNIT_ABSORB_AMOUNT_CHANGED = 'UpdatePrediction',
+    UNIT_HEAL_ABSORB_AMOUNT_CHANGED = 'UpdatePrediction',
+    UNIT_PHASE = 'UpdatePresence',
+    UNIT_OTHER_PARTY_CHANGED = 'UpdatePresence',
+    INCOMING_RESURRECT_CHANGED = 'UpdatePresence',
+    INCOMING_SUMMON_CHANGED = 'UpdatePresence',
+}
+local MEMBER_STATUS_EVENTS = {
+    UNIT_THREAT_SITUATION_UPDATE = 'UpdateThreat',
+    UNIT_IN_RANGE_UPDATE = 'UpdateRange',
+    UNIT_FACTION = 'UpdatePvP',
+}
+local GROUP_STATUS_EVENTS = {
+    RAID_TARGET_UPDATE = 'UpdateRaidMarker',
+    PLAYER_FLAGS_CHANGED = 'Refresh',
+    PVP_TIMER_UPDATE = 'UpdatePvP',
+}
 local previewAuras = {
     fortitude = { spellID = 21562, icon = 'Interface\\Icons\\Spell_Holy_WordFortitude' },
     intellect = { spellID = 1459, icon = 'Interface\\Icons\\Spell_Holy_MagicalSentry' },
-    renew = { spellID = 139, icon = 'Interface\\Icons\\Spell_Holy_Renew', duration = 15 },
     rejuvenation = { spellID = 774, icon = 'Interface\\Icons\\Spell_Nature_Rejuvenation', duration = 12 },
     shield = { spellID = 17, icon = 'Interface\\Icons\\Spell_Holy_PowerWordShield', duration = 30 },
     poison = { spellID = 2818, icon = 'Interface\\Icons\\Ability_Rogue_DualWeild', applications = 3,
@@ -76,30 +108,37 @@ function party:ApplyAnchor()
 end
 
 function party:ApplyLayout()
-    if not self.frame then return end
+    local container = self.frame
+    if not container then return end
     if InCombatLockdown and InCombatLockdown() then
         self:DeferProtectedState()
         return
     end
     local settings = db()
+    local width, scale = settings.width, settings.scale
     local growsUp = settings.growthDirection == 'up'
+    local offset = growsUp and STACK_SPAN or 0
+    if container:GetScale() ~= scale then container:SetScale(scale) end
+    local pixel = Bar.ScreenPixel(container)
+    if self.layoutWidth == width and self.layoutScale == scale and self.layoutPixel == pixel
+        and growthOffset == offset then return end
+
     local rowPoint = growsUp and 'BOTTOMLEFT' or 'TOPLEFT'
     local rowStep = growsUp and ROW_STEP or -ROW_STEP
-    self.frame:SetSize(settings.width, ROW_HEIGHT + STACK_SPAN)
-    self.frame:SetScale(settings.scale)
-    local offset = growsUp and STACK_SPAN or 0
+    container:SetSize(width, ROW_HEIGHT + STACK_SPAN)
     if growthOffset ~= offset then
         -- Keep saved positions in the down-growing coordinates of the first row.
         growthOffset = offset
         editModeDefault.y = DEFAULT_Y + offset
-        self.frame:SetClampedToScreen(growsUp)
+        container:SetClampedToScreen(growsUp)
         self:ApplyAnchor()
     end
     for i, frame in ipairs(self.frames) do
-        frame:ApplyLayout(settings.width, ROW_HEIGHT)
+        frame:ApplyLayout(width, ROW_HEIGHT)
         frame:ClearAllPoints()
-        frame:SetPoint(rowPoint, self.frame, rowPoint, 0, (i - 1) * rowStep)
+        frame:SetPoint(rowPoint, container, rowPoint, 0, (i - 1) * rowStep)
     end
+    self.layoutWidth, self.layoutScale, self.layoutPixel = width, scale, pixel
 end
 
 function party:CreateUI()
@@ -340,41 +379,18 @@ function party:OnUnitEvent(event, unit)
     if isSecret(unit) or not unit or not self.framesByUnit then return end
     local frame = self.framesByUnit[unit]
     if not frame or not frame:IsVisible() then return end
-    if event == 'UNIT_HEALTH' or event == 'UNIT_MAXHEALTH' or event == 'UNIT_CONNECTION' or event == 'UNIT_FLAGS' then
-        frame:UpdateHealth()
-        if event == 'UNIT_FLAGS' or event == 'UNIT_CONNECTION' then
-            frame:UpdateCombat()
-            frame.status:Refresh()
-        end
-    elseif event == 'UNIT_POWER_UPDATE' or event == 'UNIT_MAXPOWER' or event == 'UNIT_DISPLAYPOWER' then
-        frame:UpdatePower()
-    elseif event == 'UNIT_AURA' then
-        frame:UpdateAuras()
-    elseif event == 'UNIT_HEAL_PREDICTION' or event == 'UNIT_ABSORB_AMOUNT_CHANGED'
-        or event == 'UNIT_HEAL_ABSORB_AMOUNT_CHANGED' then
-        if not frame.preview and not frame.healthStatus then frame.prediction:Refresh() end
-    elseif event == 'UNIT_THREAT_SITUATION_UPDATE' then
-        frame.status:UpdateThreat()
-    elseif event == 'UNIT_PHASE' or event == 'UNIT_OTHER_PARTY_CHANGED'
-        or event == 'INCOMING_RESURRECT_CHANGED' or event == 'INCOMING_SUMMON_CHANGED' then
-        frame.status:UpdatePresence()
-        frame.status:UpdateRange()
-    elseif event == 'UNIT_IN_RANGE_UPDATE' then
-        frame.status:UpdateRange()
-    elseif event == 'UNIT_FACTION' then
-        frame.status:UpdatePvP()
+    local method = MEMBER_EVENTS[event]
+    if method then
+        frame[method](frame)
     else
-        frame:UpdateIdentity()
+        local status = frame.status
+        status[MEMBER_STATUS_EVENTS[event]](status)
     end
 end
 
 function party:OnCombatChanged()
     if not self.frames then return end
     for _, frame in ipairs(self.frames) do frame:UpdateCombat() end
-end
-
-function party:OnIdentityChanged()
-    self:RefreshAll()
 end
 
 function party:OnLeaderChanged()
@@ -390,9 +406,10 @@ function party:OnTargetChanged()
     end
 end
 
-function party:OnStatusChanged()
+function party:OnStatusChanged(event)
     if not self.frames then return end
-    for _, frame in ipairs(self.frames) do frame.status:Refresh() end
+    local method = GROUP_STATUS_EVENTS[event]
+    for _, frame in ipairs(self.frames) do frame.status[method](frame.status) end
 end
 
 function party:OnReadyCheck(event)
@@ -441,33 +458,31 @@ function party:OnEnable()
     if _G.ConsolePort and not _G.ConsolePortRaidCursor then
         self:RegisterEvent('ADDON_LOADED', 'OnConsolePortLoaded')
     end
-    addon.Utils.RegisterEventIfValid(self, 'GROUP_ROSTER_UPDATE', 'OnRosterChanged')
-    addon.Utils.RegisterEventIfValid(self, 'PARTY_LEADER_CHANGED', 'OnLeaderChanged')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_ENTERING_WORLD', 'OnRosterChanged')
-    addon.Utils.RegisterEventIfValid(self, 'DISPLAY_SIZE_CHANGED', 'ApplyLayout')
-    addon.Utils.RegisterEventIfValid(self, 'UI_SCALE_CHANGED', 'ApplyLayout')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_REGEN_DISABLED', 'OnCombatChanged')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_REGEN_ENABLED', 'OnCombatChanged')
-    addon.Utils.RegisterEventIfValid(self, 'INSPECT_READY', 'OnInspectReady')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_SPECIALIZATION_CHANGED', 'OnIdentityChanged')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_LEVEL_UP', 'OnIdentityChanged')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_TARGET_CHANGED', 'OnTargetChanged')
-    addon.Utils.RegisterEventIfValid(self, 'ROLE_CHANGED_INFORM', 'OnIdentityChanged')
-    addon.Utils.RegisterEventIfValid(self, 'PLAYER_ROLES_ASSIGNED', 'OnIdentityChanged')
-    addon.Utils.RegisterEventIfValid(self, 'SPELLS_CHANGED', 'OnIdentityChanged')
-    for _, event in ipairs({ 'RAID_TARGET_UPDATE', 'PLAYER_FLAGS_CHANGED', 'PVP_TIMER_UPDATE' }) do
-        addon.Utils.RegisterEventIfValid(self, event, 'OnStatusChanged')
+    registerEvent(self, 'GROUP_ROSTER_UPDATE', 'OnRosterChanged')
+    registerEvent(self, 'PARTY_LEADER_CHANGED', 'OnLeaderChanged')
+    registerEvent(self, 'PLAYER_ENTERING_WORLD', 'OnRosterChanged')
+    registerEvent(self, 'DISPLAY_SIZE_CHANGED', 'ApplyLayout')
+    registerEvent(self, 'UI_SCALE_CHANGED', 'ApplyLayout')
+    registerEvent(self, 'PLAYER_REGEN_DISABLED', 'OnCombatChanged')
+    registerEvent(self, 'PLAYER_REGEN_ENABLED', 'OnCombatChanged')
+    registerEvent(self, 'INSPECT_READY', 'OnInspectReady')
+    registerEvent(self, 'PLAYER_TARGET_CHANGED', 'OnTargetChanged')
+    for _, event in ipairs({ 'PLAYER_SPECIALIZATION_CHANGED', 'PLAYER_LEVEL_UP', 'ROLE_CHANGED_INFORM',
+        'PLAYER_ROLES_ASSIGNED', 'SPELLS_CHANGED' }) do
+        registerEvent(self, event, 'RefreshAll')
+    end
+    for event in pairs(GROUP_STATUS_EVENTS) do
+        registerEvent(self, event, 'OnStatusChanged')
     end
     for _, event in ipairs({ 'READY_CHECK', 'READY_CHECK_CONFIRM', 'READY_CHECK_FINISHED' }) do
-        addon.Utils.RegisterEventIfValid(self, event, 'OnReadyCheck')
+        registerEvent(self, event, 'OnReadyCheck')
     end
-    for _, event in ipairs({ 'UNIT_HEALTH', 'UNIT_MAXHEALTH', 'UNIT_POWER_UPDATE', 'UNIT_MAXPOWER',
-        'UNIT_DISPLAYPOWER', 'UNIT_AURA', 'UNIT_NAME_UPDATE', 'UNIT_LEVEL', 'UNIT_CONNECTION',
-        'UNIT_FLAGS', 'UNIT_PORTRAIT_UPDATE', 'UNIT_MODEL_CHANGED', 'UNIT_HEAL_PREDICTION',
-        'UNIT_ABSORB_AMOUNT_CHANGED', 'UNIT_HEAL_ABSORB_AMOUNT_CHANGED', 'UNIT_THREAT_SITUATION_UPDATE',
-        'UNIT_PHASE', 'UNIT_OTHER_PARTY_CHANGED', 'UNIT_IN_RANGE_UPDATE', 'UNIT_FACTION',
-        'INCOMING_RESURRECT_CHANGED', 'INCOMING_SUMMON_CHANGED' }) do
-        addon.Utils.RegisterEventIfValid(self, event, 'OnUnitEvent')
+    local nativeAuras = addon.AuraDisplay.IsSupported()
+    for event in pairs(MEMBER_EVENTS) do
+        if event ~= 'UNIT_AURA' or not nativeAuras then registerEvent(self, event, 'OnUnitEvent') end
+    end
+    for event in pairs(MEMBER_STATUS_EVENTS) do
+        registerEvent(self, event, 'OnUnitEvent')
     end
     self:QueueProtectedState()
     self:RefreshAll()
