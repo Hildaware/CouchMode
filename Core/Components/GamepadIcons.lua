@@ -100,7 +100,7 @@ function M.Create(parent, key, size)
     icon:EnableMouse(false)
     icon.texture = icon:CreateTexture(nil, 'ARTWORK')
     icon.texture:SetAllPoints()
-    icon.glyph = icon:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
+    icon.glyph = addon.Media.CreateFontString(icon, 'OVERLAY', 'GameFontHighlightSmall')
     icon.glyph:SetPoint('CENTER')
     function icon:SetKey(value) draw(self, value) end
     function icon:Refresh() draw(self, self.key) end
@@ -162,7 +162,7 @@ function M.CreateGroup(parent, options)
             if i > 1 then
                 local divider = self.dividers[i - 1]
                 if not divider then
-                    divider = self:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightSmall')
+                    divider = addon.Media.CreateFontString(self, 'ARTWORK', 'GameFontHighlightSmall')
                     self.dividers[i - 1] = divider
                 end
                 local atlas = self.separator == '+' and 'gamepad-switch-128x-plus-normal' or 'gamepad-symbols-slash'

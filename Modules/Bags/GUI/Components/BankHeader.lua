@@ -142,6 +142,7 @@ function header:CreateAdditions(view, parent)
     searchBox:SetPoint('LEFT', togglerContainer, 'RIGHT', 8, 0)
     searchBox:SetSize(120, 16)
     searchBox:SetAutoFocus(false)
+    addon.Media.ApplyGeneralEditBoxFont(searchBox)
     searchBox:SetFrameLevel(5)
     searchBox:HookScript('OnTextChanged', function()
         local bankView = bags.bags.Bank
@@ -189,7 +190,14 @@ function header:CreateAdditions(view, parent)
     local reagentCheck = CreateFrame('CheckButton', nil, headerContainer, 'UICheckButtonTemplate')
     reagentCheck:SetPoint('TOPLEFT', deposit.base, 'TOPRIGHT', 2, 0)
     reagentCheck:SetSize(20, 20)
-    reagentCheck:SetText('Include Reagents')
+    local reagentLabel = reagentCheck.Text or reagentCheck.text
+    if reagentLabel then
+        reagentLabel:SetText('Include Reagents')
+        addon.Media.ApplyGeneralFont(reagentLabel)
+    else
+        reagentCheck:SetText('Include Reagents')
+        addon.Media.ApplyGeneralFont(reagentCheck:GetFontString())
+    end
     reagentCheck:SetChecked(GetCVarBool('bankAutoDepositReagents'))
     reagentCheck:SetScript('OnEnter', function()
         GameTooltip:SetOwner(reagentCheck, 'ANCHOR_TOPRIGHT')
@@ -222,7 +230,7 @@ function header:CreateAdditions(view, parent)
     end)
     moneyWithdraw:SetTooltip(BANK_WITHDRAW_MONEY_BUTTON_LABEL)
 
-    local goldView = headerContainer:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+    local goldView = addon.Media.CreateFontString(headerContainer, 'ARTWORK', 'GameFontNormal')
     goldView:SetPoint('LEFT', moneyWithdraw.base, 'RIGHT', 8, 0)
     goldView:SetWidth(140)
     goldView:SetJustifyH('LEFT')

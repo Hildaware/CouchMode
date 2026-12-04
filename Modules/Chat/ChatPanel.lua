@@ -65,9 +65,9 @@ chat.inputReserved = false
 function chat:FontMetrics(multiplier)
     multiplier = multiplier or 1
     return {
-        msg     = { face = addon.Media.ResolveFont(db().msgFontFace),     size = math.floor(db().msgFontSize * multiplier + 0.5) },
-        name    = { face = addon.Media.ResolveFont(db().nameFontFace),    size = math.floor(db().nameFontSize * multiplier + 0.5) },
-        channel = { face = addon.Media.ResolveFont(db().channelFontFace), size = math.floor(db().channelFontSize * multiplier + 0.5) },
+        msg     = { face = addon.Media.ResolveFont(db().msgFontFace, 'Arial Narrow'),     size = math.floor(db().msgFontSize * multiplier + 0.5) },
+        name    = { face = addon.Media.ResolveFont(db().nameFontFace, 'Arial Narrow'),    size = math.floor(db().nameFontSize * multiplier + 0.5) },
+        channel = { face = addon.Media.ResolveFont(db().channelFontFace, 'Friz Quadrata TT'), size = math.floor(db().channelFontSize * multiplier + 0.5) },
     }
 end
 
@@ -117,7 +117,7 @@ function chat:BuildFilterBar(parent)
         -- Plain text buttons keep the atlas header visually continuous.
         local btn = CreateFrame('Button', nil, bar)
         btn:SetSize(56, 22)
-        local label = btn:CreateFontString(nil, 'ARTWORK', 'GameFontNormalSmall')
+        local label = addon.Media.CreateFontString(btn, 'ARTWORK', 'GameFontNormalSmall')
         label:SetPoint('CENTER')
         label:SetText(filter.label)
         btn.label = label
@@ -144,7 +144,7 @@ function chat:BuildFilterBar(parent)
         GameTooltip:Show()
     end)
     historyButton:SetScript('OnLeave', function() GameTooltip:Hide() end)
-    local historyLabel = historyButton:CreateFontString(nil, 'ARTWORK', 'GameFontNormalSmall')
+    local historyLabel = addon.Media.CreateFontString(historyButton, 'ARTWORK', 'GameFontNormalSmall')
     historyLabel:SetPoint('CENTER')
     historyLabel:SetText('History')
     self.historyButton = historyButton

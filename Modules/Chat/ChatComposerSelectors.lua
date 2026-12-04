@@ -7,7 +7,7 @@ local ROWS = 6
 
 local function footerLabel(parent)
     local label = parent:CreateFontString(nil, 'ARTWORK')
-    label:SetFont(addon.Media.ResolveFont(db().msgFontFace), 16, '')
+    label:SetFont(addon.Media.ResolveFont(db().msgFontFace, 'Arial Narrow'), 16, '')
     label:SetTextColor(0.87, 0.84, 0.76)
     label:SetJustifyH('LEFT')
     label:SetWordWrap(false)
@@ -71,7 +71,7 @@ function chat:BuildComposerChannelPicker(frame, width, withTabs)
             frame.channelIndex = frame.channelFirst + index - 1
             chat:ChooseComposerChannel(frame)
         end)
-        button.label:SetFont(addon.Media.ResolveFont(db().msgFontFace), 18, '')
+        button.label:SetFont(addon.Media.ResolveFont(db().msgFontFace, 'Arial Narrow'), 18, '')
         button:SetPoint('TOPLEFT', 16, -rowTop - (slot - 1) * 36)
         frame.channelButtons[slot] = button
     end

@@ -107,7 +107,7 @@ function chat:StyleIdentity(g, msg, feed)
     end
     local nameFont = feed and feed.fonts and feed.fonts.name
     local channelFont = feed and feed.fonts and feed.fonts.channel
-    g.name:SetFont(nameFont and nameFont.face or addon.Media.ResolveFont(db().nameFontFace),
+    g.name:SetFont(nameFont and nameFont.face or addon.Media.ResolveFont(db().nameFontFace, 'Arial Narrow'),
         nameFont and nameFont.size or db().nameFontSize, 'OUTLINE')
     self:SetTextPlain(g.name, name)
 
@@ -132,7 +132,7 @@ function chat:StyleIdentity(g, msg, feed)
     g.channel:SetShown(not isEmote)
     self:SetTextPlain(g.channel, isEmote and '' or (alias or (msg.category == 'SYSTEM' and ''
         or (channel or Sources.DisplayType(msg.event)))))
-    g.channel:SetFont(channelFont and channelFont.face or addon.Media.ResolveFont(db().channelFontFace),
+    g.channel:SetFont(channelFont and channelFont.face or addon.Media.ResolveFont(db().channelFontFace, 'Friz Quadrata TT'),
         channelFont and channelFont.size or db().channelFontSize, 'OUTLINE')
     g.channel:SetTextColor(r, gg, b, 0.85)
 

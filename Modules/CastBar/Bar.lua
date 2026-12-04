@@ -246,15 +246,13 @@ function castBar:CreateUI()
         gui.stageMarkers[i] = m
     end
 
-    gui.spellName = gui.frame:CreateFontString(nil,
-        "OVERLAY",
-        "GameFontNormal")
+    gui.spellName = addon.Media.CreateFontString(gui.frame, "OVERLAY", "GameFontNormal")
     gui.spellName:SetPoint("TOP", gui.iconFrame, "BOTTOM", 0, -2)
     gui.spellName:SetJustifyH("CENTER")
     gui.spellName:SetTextColor(1, 1, 1, 1)
     addon.Utils.apply_font_shadow(gui.spellName)
 
-    gui.castTimer = gui.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    gui.castTimer = addon.Media.CreateFontString(gui.frame, "OVERLAY", "GameFontNormalSmall")
     gui.castTimer:SetPoint("BOTTOM", gui.iconFrame, "TOP", 0, 1)
     gui.castTimer:SetJustifyH("CENTER")
     gui.castTimer:SetTextColor(1, 0.82, 0, 1)

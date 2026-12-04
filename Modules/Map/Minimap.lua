@@ -97,7 +97,7 @@ function map.applyZoneText()
         return
     end
     map.zoneTextFrame:Show()
-    map.zoneText:SetFont(db.zoneTextFont, db.zoneTextSize, "OUTLINE") ---@diagnostic disable-line: need-check-nil
+    map.zoneText:SetFont(map.GetZoneTextFont(db.zoneTextFont), db.zoneTextSize, "OUTLINE") ---@diagnostic disable-line: need-check-nil
     map.zoneText:SetTextColor(db.zoneTextR, db.zoneTextG, db.zoneTextB, db.zoneTextA) ---@diagnostic disable-line: need-check-nil
     map.zoneTextFrame:ClearAllPoints()
     map.zoneTextFrame:SetPoint("CENTER", map.container, "CENTER", db.zoneTextX, db.zoneTextY)

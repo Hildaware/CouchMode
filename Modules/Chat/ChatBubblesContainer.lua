@@ -22,7 +22,7 @@ local function db() return addon.db.profile.chatBubbles end
 function bubbles:ApplyBubbleFont(fs, prefix, size)
     local d = db()
     local outline = d[prefix .. 'FontOutline']
-    fs:SetFont(addon.Media.ResolveFont(d[prefix .. 'FontFace']), size or d[prefix .. 'FontSize'],
+    fs:SetFont(addon.Media.ResolveFont(d[prefix .. 'FontFace'], 'Arial Narrow'), size or d[prefix .. 'FontSize'],
         outline == 'NONE' and '' or outline)
     local shadow = d[prefix .. 'FontShadow']
     fs:SetShadowColor(0, 0, 0, shadow and 1 or 0)

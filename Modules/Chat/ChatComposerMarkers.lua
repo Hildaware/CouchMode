@@ -46,7 +46,7 @@ function chat:BuildComposerMarkerPicker(ring)
     ring.markerPicker = picker
     table.insert(UISpecialFrames, picker:GetName())
 
-    local title = picker:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+    local title = addon.Media.CreateFontString(picker, 'OVERLAY', 'GameFontNormal')
     title:SetPoint('TOPLEFT', INSET, -INSET)
     title:SetText(RAID_TARGET_ICON or 'Target Marker')
 
@@ -71,7 +71,7 @@ function chat:BuildComposerMarkerPicker(ring)
             end
         end)
 
-        local label = button:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+        local label = addon.Media.CreateFontString(button, 'OVERLAY', 'GameFontHighlight')
         label:SetPoint('LEFT', 5, 0)
         label:SetText(marker == 0 and (RAID_TARGET_NONE or 'Clear Marker') or (_G['RAID_TARGET_' .. marker] or marker))
         if marker > 0 then

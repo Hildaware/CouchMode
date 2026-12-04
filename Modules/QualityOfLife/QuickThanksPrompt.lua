@@ -123,7 +123,7 @@ end
 function qol:RefreshQuickThanksBinding()
     local frame, active = self.quickThanksPrompt, self.quickThanksActive
     if not frame or not active then return end
-    local font = addon.Media.ResolveFont(db().fontFace)
+    local font = addon.Media.ResolveFont(db().fontFace, 'Arial Narrow')
     frame.context:SetFont(font, 13, '')
     frame.context:SetText(active.preview and 'Someone buffed you' or (active.name .. ' buffed you'))
     frame.label:SetFont(font, 18, '')

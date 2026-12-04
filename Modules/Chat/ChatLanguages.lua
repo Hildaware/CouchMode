@@ -67,5 +67,5 @@ function chat:LanguagePresentation(msg, index, normalFace, fontSize)
     local size = math.max(14, math.min(16, math.floor(fontSize)))
     local icon = self:LanguageIcon(msg.languageID, size)
     return ('|Hcouchmodelanguage:%d|h%s|h '):format(index, icon) .. (text or ''),
-        addon.Media.ResolveItalicFont(db().msgFontFace)
+        addon.Media.ResolveItalicFont(db().msgFontFace, 'Arial Narrow')
 end

@@ -267,9 +267,9 @@ function unitFrames:GetOptions()
                         func = function() unitFrames:TogglePreview() end,
                     },
                     nameFont = {
-                        name = 'Unit Name Font', type = 'select', order = 2,
+                        name = 'Unit Name Font Override', type = 'select', order = 2,
                         values = function()
-                            local fonts = addon.Media.GetFontOptions()
+                            local fonts = addon.Media.GetFontOverrideOptions()
                             fonts.default = 'Game Default'
                             return fonts
                         end,

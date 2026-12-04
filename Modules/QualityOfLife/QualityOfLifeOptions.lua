@@ -40,8 +40,8 @@ function qol:BuildQuickThanksOptions()
                 end,
             },
             font = {
-                type = 'select', name = 'Font', order = 2.5,
-                values = addon.Media.GetFontOptions,
+                type = 'select', name = 'Font Override', order = 2.5,
+                values = addon.Media.GetFontOverrideOptions,
                 get = function() return db().fontFace end,
                 set = function(_, value)
                     db().fontFace = value

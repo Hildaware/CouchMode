@@ -82,7 +82,7 @@ function loot:BuildBadge()
     fade:SetDuration(0.55)
     fade:SetSmoothing('IN_OUT')
     frame.pulse = pulse
-    local text = frame:CreateFontString(nil, 'OVERLAY', 'GameFontNormalLarge')
+    local text = addon.Media.CreateFontString(frame, 'OVERLAY', 'GameFontNormalLarge')
     text:SetPoint('LEFT', icon, 'RIGHT', 5, 0)
     frame.text = text
     frame:SetScript('OnEnter', function()

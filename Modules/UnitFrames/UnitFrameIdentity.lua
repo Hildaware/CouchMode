@@ -20,7 +20,8 @@ local Portrait = {}
 
 function Identity.CreateLabel(parent, size)
     local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-    local font = GameFontNormal:GetFont()
+    local general = addon.Media.GetGeneralFont()
+    local font = general and addon.Media.ResolveFont(general) or GameFontNormal:GetFont()
     text:SetFont(font, size, 'OUTLINE')
     text:SetTextColor(1, 0.93, 0.8)
     text:SetWordWrap(false)
@@ -40,6 +41,7 @@ end
 function Identity.ApplyNameFont(label, baseSize)
     local settings = addon.db.profile.unitFrames
     local face = settings.nameFont
+    if face == addon.Media.INHERIT_FONT then face = addon.Media.GetGeneralFont() end
     local font = face and face ~= 'default' and addon.Media.ResolveFont(face) or GameFontNormal:GetFont()
     local size = math.floor((baseSize or Identity.NameSize) * settings.nameFontScale + 0.5)
     label:SetFont(font, size, 'OUTLINE')

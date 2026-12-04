@@ -9,7 +9,7 @@ local SCROLL_REPEAT_DELAY, SCROLL_REPEAT_INTERVAL = 0.35, 0.09
 local scrollDirections = { PADDUP = -1, PADDDOWN = 1 }
 
 local function text(parent, template)
-    local label = parent:CreateFontString(nil, 'OVERLAY', template)
+    local label = addon.Media.CreateFontString(parent, 'OVERLAY', template)
     label:SetJustifyH('LEFT')
     label:SetWordWrap(false)
     return label

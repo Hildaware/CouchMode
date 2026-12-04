@@ -2,7 +2,6 @@ local addon_name = ...
 
 ---@class CouchMode: AceAddon
 local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
-local LSM = LibStub('LibSharedMedia-3.0')
 
 ---@class TipsModule: AceModule
 local tips = addon:NewModule('Tips', 'AceEvent-3.0')
@@ -30,7 +29,7 @@ local function tipsDB() return addon.db.profile.tips end
 local function currentFont()
     local db = tipsDB()
     local fontSize = math.max(10, math.floor(FONT_SIZE_BASE * (tips.TIP_W / TIP_W_DEFAULT)))
-    return LSM:Fetch(LSM.MediaType.FONT, db.font) or "Fonts\\ARIALN.TTF", fontSize, db.fontFlags or ""
+    return addon.Media.ResolveFont(db.font, 'Arial Narrow'), fontSize, db.fontFlags or ""
 end
 
 local function currentSubFont()
@@ -135,10 +134,10 @@ function tips:GetOptions()
                 order = 4,
                 args = {
                     font = {
-                        name = 'Font',
+                        name = 'Font Override',
                         type = 'select',
                         order = 1,
-                        values = addon.Media.GetFontOptions(),
+                        values = addon.Media.GetFontOverrideOptions,
                         get = function() return tipsDB().font end,
                         set = function(_, value)
                             tipsDB().font = value

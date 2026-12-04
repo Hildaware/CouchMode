@@ -21,6 +21,38 @@ local MODULES = { 'Bags', 'Merchant', 'CastBar', 'UnitFrames', 'Nameplates', 'Mi
 -- Modules whose options are nested together under the "Simple Bars" group.
 local PLAYER_BAR_MODULES = { CastBar = true, PlayerHealthBar = true, PlayerPowerBar = true, PlayerManaBar = true }
 
+local GENERAL_FONT_WARNING = 'Changing the general font updates all CouchMode fonts and clears every font override in this profile.'
+local INHERIT_FONT = addon.Media.INHERIT_FONT
+
+StaticPopupDialogs['COUCHMODE_GENERAL_FONT'] = {
+    text = GENERAL_FONT_WARNING .. '\n\nApply the change and reload the UI?',
+    button1 = RELOADUI,
+    button2 = CANCEL,
+    OnAccept = function(_, data)
+        if InCombatLockdown() or data.profile ~= addon.db.profile then return end
+        local profile = data.profile
+        profile.general.font = data.face
+        profile.bags.Font.Name = INHERIT_FONT
+        profile.bags.Font.Path = nil
+        profile.chat.channelFontFace = INHERIT_FONT
+        profile.chat.nameFontFace = INHERIT_FONT
+        profile.chat.msgFontFace = INHERIT_FONT
+        profile.chatBubbles.nameFontFace = INHERIT_FONT
+        profile.chatBubbles.msgFontFace = INHERIT_FONT
+        profile.minimap.zoneTextFont = INHERIT_FONT
+        profile.nameplates.font = INHERIT_FONT
+        profile.qualityOfLife.quickThanks.fontFace = INHERIT_FONT
+        profile.tips.font = INHERIT_FONT
+        profile.toasts.fontFace = INHERIT_FONT
+        profile.unitFrames.nameFont = INHERIT_FONT
+        ReloadUI()
+    end,
+    timeout = 0,
+    whileDead = 1,
+    hideOnEscape = 1,
+    exclusive = 1,
+}
+
 StaticPopupDialogs['COUCHMODE_RELOAD_REQUIRED'] = {
     text = 'Changing "%s" requires reloading the UI. Apply the change and reload now?',
     button1 = RELOADUI,
@@ -57,7 +89,7 @@ end
 
 function options:OnInitialize()
     -- Collect defaults from each module.
-    local defaults = { profile = {} }
+    local defaults = { profile = { general = { font = INHERIT_FONT } } }
     for _, modName in ipairs(MODULES) do
         local mod = addon:GetModule(modName) --[[@as OptionsModule]]
         if mod.GetDefaults then
@@ -73,7 +105,33 @@ function options:OnInitialize()
     if addon.ChatMigration then addon.ChatMigration.Run(addon.db) end
 
     -- Collect settings panels from each module.
-    local settings = { type = 'group', args = {} }
+    local settings = { type = 'group', args = {
+        general = {
+            name = 'General', type = 'group', order = 0,
+            args = {
+                font = {
+                    name = 'General Font', type = 'select', order = 1,
+                    disabled = function() return InCombatLockdown() end,
+                    values = function()
+                        local fonts = addon.Media.GetFontOptions()
+                        fonts[INHERIT_FONT] = 'Use Module Defaults'
+                        return fonts
+                    end,
+                    get = function() return addon.db.profile.general.font end,
+                    set = function(_, face)
+                        if InCombatLockdown() then return end
+                        StaticPopup_Show('COUCHMODE_GENERAL_FONT', nil, nil, {
+                            profile = addon.db.profile, face = face,
+                        })
+                    end,
+                },
+                fontWarning = {
+                    name = GENERAL_FONT_WARNING .. ' Applying the change reloads the UI.',
+                    type = 'description', order = 2,
+                },
+            },
+        },
+    } }
     local playerBarsGroup = {
         name = 'Simple Bars',
         type = 'group',

@@ -31,8 +31,8 @@ function chat:ComposerButton(parent, label, width, height, action)
     button:SetSize(width, height)
     addon.Components.NineSliceButton.Apply(button,
         'common-button-square-gray-up', 'common-button-square-gray-down')
-    button.label = button:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
-    setLabelFont(button.label, addon.Media.ResolveFont(db().msgFontFace), 20)
+    button.label = addon.Media.CreateFontString(button, 'ARTWORK', 'GameFontHighlight')
+    setLabelFont(button.label, addon.Media.ResolveFont(db().msgFontFace, 'Arial Narrow'), 20)
     button.label:SetPoint('TOPLEFT', 5, -3)
     button.label:SetPoint('BOTTOMRIGHT', -5, 3)
     button.label:SetJustifyH('CENTER')
@@ -170,7 +170,7 @@ function chat:BuildComposer()
     self:BuildComposerEmotes(frame.views.emotes)
     self:BuildComposerSelectors()
 
-    frame.status = frame:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+    frame.status = addon.Media.CreateFontString(frame, 'OVERLAY', 'GameFontHighlight')
     frame.status:SetPoint('BOTTOMLEFT', 20, 20)
     frame.status:SetPoint('BOTTOMRIGHT', -20, 20)
     frame.status:SetTextColor(1, 0.80, 0.35)
@@ -212,7 +212,7 @@ local function showView(self, view)
     end
     Input:SetComposerInputShown(view == 'keyboard')
     -- Reapply the configured font once the page is visible, after login-time construction.
-    local font = addon.Media.ResolveFont(db().msgFontFace)
+    local font = addon.Media.ResolveFont(db().msgFontFace, 'Arial Narrow')
     if view == 'keyboard' then
         for _, row in ipairs(frame.keyboardRows) do
             for _, button in ipairs(row) do

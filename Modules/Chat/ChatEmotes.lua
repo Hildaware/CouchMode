@@ -209,7 +209,7 @@ function chat:BuildComposerEmotes(page)
     end
     frame.emotePointer = pointer
     frame.emoteLabel = page:CreateFontString(nil, 'OVERLAY')
-    frame.emoteLabel:SetFont(addon.Media.ResolveFont(db().msgFontFace), 18, '')
+    frame.emoteLabel:SetFont(addon.Media.ResolveFont(db().msgFontFace, 'Arial Narrow'), 18, '')
     frame.emoteLabel:SetPoint('BOTTOMLEFT', 0, 0)
     frame.emoteLabel:SetPoint('BOTTOMRIGHT', 0, 0)
     frame.emoteLabel:SetHeight(18)

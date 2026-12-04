@@ -321,7 +321,7 @@ function itemFrame:_DoCreate()
     canIFrame.tex:SetAllPoints(canIFrame)
     canIFrame.tex:SetColorTexture(0, 0, 0, 1)
 
-    local canIMogIt = canIFrame:CreateFontString(nil, 'ARTWORK', 'GameFontNormalTiny')
+    local canIMogIt = addon.Media.CreateFontString(canIFrame, 'ARTWORK', 'GameFontNormalTiny')
     canIMogIt:SetAllPoints(canIFrame)
     canIMogIt:SetJustifyH('RIGHT')
 

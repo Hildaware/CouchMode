@@ -28,7 +28,7 @@ local function createMarkerButton(picker, index)
         if not InCombatLockdown() then picker:Hide() end
     end)
 
-    local label = row:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+    local label = addon.Media.CreateFontString(row, 'OVERLAY', 'GameFontHighlight')
     label:SetPoint('LEFT', PADDING, 0)
     label:SetText(index == 0 and RAID_TARGET_NONE or _G['RAID_TARGET_' .. index])
     if index > 0 then

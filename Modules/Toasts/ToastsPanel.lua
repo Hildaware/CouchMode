@@ -228,7 +228,7 @@ end
 ---@return table
 function toasts:FontMetrics()
     return {
-        label = { face = addon.Media.ResolveFont(db().fontFace), size = db().fontSize },
+        label = { face = addon.Media.ResolveFont(db().fontFace, 'Arial Narrow'), size = db().fontSize },
     }
 end
 

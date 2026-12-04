@@ -100,15 +100,16 @@ local function createRow(owner)
         local height = database:GetItemViewHeight()
         local iconSize = math.max(1, height - 6)
         local iconColumnWidth = math.max(32, iconSize)
-        local font = database:GetFont()
+        local general = addon.Media.GetGeneralFont()
+        local font = general and addon.Media.ResolveFont(general) or database:GetFont().path
         local fontSize = rowStyle.GetFontSize(width, height, 20)
 
         self.height = height
         self.compact = height < COMPACT_HEIGHT
         rowStyle.SetGeometry(self.frame, width, height, iconColumnWidth)
-        self.name:SetFont(font.path, fontSize)
-        self.detail:SetFont(font.path, fontSize)
-        self.price:SetFont(font.path, fontSize)
+        self.name:SetFont(font, fontSize)
+        self.detail:SetFont(font, fontSize)
+        self.price:SetFont(font, fontSize)
 
         self.name:ClearAllPoints()
         self.detail:ClearAllPoints()

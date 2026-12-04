@@ -212,7 +212,7 @@ function view.proto:CreateNativeItemMenu()
         local button = CreateFrame('Button', nil, menu)
         button:SetHeight(ITEM_MENU_ROW_HEIGHT)
 
-        local text = button:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+        local text = addon.Media.CreateFontString(button, 'ARTWORK', 'GameFontHighlight')
         text:SetPoint('LEFT', ITEM_MENU_LABEL_INSET, 0)
         text:SetPoint('RIGHT', -ITEM_MENU_LABEL_INSET, 0)
         text:SetJustifyH('LEFT')
@@ -477,8 +477,9 @@ function view.proto:CreateInventoryHeader(name)
     local f = self.widget
     local button = CreateFrame('Button', nil, f.Header); button:SetSize(24, 24); button:SetPoint('LEFT', f.Header, 4, 0); button:SetNormalTexture('Interface\\Buttons\\UI-OptionsButton'); button:GetNormalTexture():SetDesaturated(true)
     button:SetScript('OnClick', function() LibStub('AceConfigDialog-3.0'):Open(addonName) end)
-    local label = f.Header:CreateFontString(nil, 'ARTWORK', 'GameFontNormal'); label:SetPoint('LEFT', button, 'RIGHT', 8, 0); label:SetText(name); f.Header.label = label
+    local label = addon.Media.CreateFontString(f.Header, 'ARTWORK', 'GameFontNormal'); label:SetPoint('LEFT', button, 'RIGHT', 8, 0); label:SetText(name); f.Header.label = label
     local search = CreateFrame('EditBox', nil, f.Header, 'SearchBoxTemplate'); search:SetPoint('LEFT', label, 'RIGHT', 24, 0); search:SetSize(200, 16); search:SetAutoFocus(false)
+    addon.Media.ApplyGeneralEditBoxFont(search)
     search:HookScript('OnTextChanged', function(box) self.filterContainer:OnSearch(function() self:Update(box:GetText(), true) end) end)
 end
 

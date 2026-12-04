@@ -2,7 +2,6 @@ local addon_name = ...
 
 ---@class CouchMode: AceAddon
 local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
-local LSM = LibStub("LibSharedMedia-3.0")
 
 ---@class Bags: AceModule
 local bagsModule = addon:GetModule('Bags')
@@ -47,16 +46,16 @@ function bagsModule:GetOptions()
                 set = function(_, value) database:SetViewType(value) end
             },
             font = {
-                name = 'Font',
+                name = 'Font Override',
                 desc = 'The font to use for the view.',
                 order = 2,
                 type = 'select',
-                values = addon.Media.GetFontOptions(),
+                values = addon.Media.GetFontOverrideOptions,
                 get = function()
-                    return database:GetFont().name
+                    return addon.db.profile.bags.Font.Name
                 end,
                 set = function(_, font)
-                    database:SetFont(font, LSM:Fetch(LSM.MediaType.FONT, font))
+                    database:SetFont(font)
                 end
             },
             itemWidth = {

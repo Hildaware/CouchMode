@@ -2,7 +2,6 @@ local addon_name = ...
 
 ---@class CouchMode: AceAddon
 local addon = LibStub('AceAddon-3.0'):GetAddon(addon_name)
-local LSM = LibStub('LibSharedMedia-3.0')
 
 ---@class NameplatesModule: AceModule
 local nameplates = addon:NewModule('Nameplates', 'AceEvent-3.0')
@@ -59,7 +58,7 @@ local function npDB() return addon.db.profile.nameplates end
 
 local function currentFont()
     local db = npDB()
-    return LSM:Fetch(LSM.MediaType.FONT, db.font) or "Fonts\\ARIALN.TTF", db.fontSize, db.fontFlag
+    return addon.Media.ResolveFont(db.font, 'Arial Narrow'), db.fontSize, db.fontFlag
 end
 
 local function currentGuildFont()
@@ -127,10 +126,10 @@ function nameplates:GetOptions()
                 order = 3,
                 args = {
                     font = {
-                        name = 'Font',
+                        name = 'Font Override',
                         type = 'select',
                         order = 1,
-                        values = addon.Media.GetFontOptions(),
+                        values = addon.Media.GetFontOverrideOptions,
                         get = function() return npDB().font end,
                         set = function(_, value)
                             npDB().font = value

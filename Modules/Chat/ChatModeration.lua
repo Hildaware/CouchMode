@@ -57,6 +57,7 @@ local function getMessageDialog()
     if chat.messageDialog then return chat.messageDialog end
 
     local f = CreateFrame('Frame', 'CouchModeChatMessage', UIParent, 'BasicFrameTemplateWithInset')
+    addon.Media.ApplyGeneralFont(f.TitleText)
     f:Hide()
     f:SetPoint('CENTER')
     f:EnableMouse(true)
@@ -92,6 +93,7 @@ function chat:ShowCopyDialog(text)
     local f = getMessageDialog()
     if not f.edit then
         local eb = CreateFrame('EditBox', nil, f, 'InputBoxTemplate')
+        addon.Media.ApplyGeneralEditBoxFont(eb)
         eb:SetMultiLine(true)
         eb:SetSize(410, 165)
         eb:SetPoint('TOPLEFT', f, 'TOPLEFT', 14, -40)

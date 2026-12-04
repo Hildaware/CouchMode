@@ -13,6 +13,21 @@ local unpack = unpack
 local Minimap = _G.Minimap
 local MinimapCluster = _G.MinimapCluster ---@type Frame
 local Animations = addon.Animations
+local DEFAULT_ZONE_FONT = 'Fonts\\FRIZQT__.TTF'
+local legacyZoneFonts = {
+    [DEFAULT_ZONE_FONT] = 'Friz Quadrata TT',
+    ['Fonts\\MORPHEUS.TTF'] = 'Morpheus',
+    ['Fonts\\ARIALN.TTF'] = 'Arial Narrow',
+    ['Fonts\\SKURRI.TTF'] = 'Skurri',
+}
+
+function map.GetZoneTextFont(face)
+    if face == addon.Media.INHERIT_FONT then face = addon.Media.GetGeneralFont() end
+    if not face then return DEFAULT_ZONE_FONT end
+    if legacyZoneFonts[face] then return face end
+    return addon.Media.ResolveFont(face)
+end
+
 local DEFAULT_FADE_DURATION = 0.25
 local fadeAnimations = {}
 
@@ -253,7 +268,7 @@ function map:GetDefaults()
             poiLabelsShowTreasures = true,
             poiLabelsShowPetTamers = true,
             zoneTextEnabled = false,
-            zoneTextFont = "Fonts\\FRIZQT__.TTF",
+            zoneTextFont = DEFAULT_ZONE_FONT,
             zoneTextSize = 11,
             zoneTextX = 0,
             zoneTextY = 30,
@@ -418,19 +433,14 @@ function map:GetOptions()
                                 end,
                             },
                             font = {
-                                name = 'Font',
+                                name = 'Font Override',
                                 type = 'select',
                                 order = 2,
                                 disabled = function() return not addon.db.profile.minimap.zoneTextEnabled end,
-                                values = {
-                                    ["Fonts\\FRIZQT__.TTF"] = "Friz Quadrata",
-                                    ["Fonts\\MORPHEUS.TTF"] = "Morpheus",
-                                    ["Fonts\\ARIALN.TTF"] = "Arial Narrow",
-                                    ["Fonts\\SKURRI.TTF"] = "Skurri",
-                                },
+                                values = addon.Media.GetFontOverrideOptions,
                                 get = function()
-                                    local db = addon.db.profile.minimap ---@type MinimapDB
-                                    return db.zoneTextFont
+                                    local face = addon.db.profile.minimap.zoneTextFont
+                                    return legacyZoneFonts[face] or face
                                 end,
                                 set = function(_, value)
                                     local db = addon.db.profile.minimap ---@type MinimapDB

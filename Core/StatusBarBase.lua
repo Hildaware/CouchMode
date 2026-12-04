@@ -88,7 +88,11 @@ function StatusBarBase.CreateBarUI(opts)
     local label = overlay:FontString({
         justifyH = 'LEFT',
         color = { 1, 1, 1 },
-        font = function() return GameFontNormal:GetFont() end,
+        font = function()
+            local path, size, flags = GameFontNormal:GetFont()
+            local general = addon.Media.GetGeneralFont()
+            return general and addon.Media.ResolveFont(general) or path, size, flags
+        end,
     })
     label:SetPoint('LEFT', overlay, 'LEFT', 8, 0)
     gui.label = label

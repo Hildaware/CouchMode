@@ -108,9 +108,9 @@ function toasts:BuildArgs()
                     set = function(_, value) db().activeOpacity = value; toasts:Touch() end,
                 },
                 fontFace = {
-                    name = 'Font', desc = 'Font used for reward text.',
+                    name = 'Font Override', desc = 'Font used for reward text.',
                     type = 'select', style = 'dropdown', order = 8,
-                    values = addon.Media.GetFontOptions(),
+                    values = addon.Media.GetFontOverrideOptions,
                     get = function() return db().fontFace end,
                     set = function(_, value) db().fontFace = value; toasts:ApplyFont() end,
                 },

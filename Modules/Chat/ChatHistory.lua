@@ -640,7 +640,7 @@ function chat:BuildHistoryMode()
     self.historyBorderFrame = borderFrame
     self.historyBorders = borders
 
-    local title = column:CreateFontString(nil, 'ARTWORK', 'GameFontNormalLarge')
+    local title = addon.Media.CreateFontString(column, 'ARTWORK', 'GameFontNormalLarge')
     title:SetPoint('TOPLEFT', column, 'TOPLEFT', WINDOW_INSET, -20)
     title:SetText('Chat History')
 
@@ -657,7 +657,7 @@ function chat:BuildHistoryMode()
         else button:SetPoint('LEFT', filterBar, 'LEFT', 12, 0) end
         button:RegisterForClicks('LeftButtonUp')
         button:SetScript('OnClick', function() chat:SetFilter(filter.key) end)
-        local label = button:CreateFontString(nil, 'ARTWORK', 'GameFontNormalSmall')
+        local label = addon.Media.CreateFontString(button, 'ARTWORK', 'GameFontNormalSmall')
         label:SetPoint('CENTER')
         label:SetText(filter.label)
         button.label = label
@@ -699,13 +699,13 @@ function chat:BuildHistoryMode()
     end)
     self.historyScrollTrack = track
 
-    local empty = column:CreateFontString(nil, 'ARTWORK', 'GameFontNormalLarge')
+    local empty = addon.Media.CreateFontString(column, 'ARTWORK', 'GameFontNormalLarge')
     empty:SetPoint('CENTER', area, 'CENTER')
     empty:SetText('No chat messages yet')
     empty:SetTextColor(0.7, 0.7, 0.7, 1)
     self.historyEmpty = empty
 
-    local status = column:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightSmall')
+    local status = addon.Media.CreateFontString(column, 'ARTWORK', 'GameFontHighlightSmall')
     status:SetPoint('TOPRIGHT', column, 'TOPRIGHT', -WINDOW_INSET, -22)
     status:SetText('')
     self.historyStatus = status
@@ -762,7 +762,7 @@ function chat:BuildHistoryMode()
         actionPanel:SetPortraitToAsset('Interface\\Icons\\INV_Misc_Note_02')
     end
     if actionPanel.CloseButton then actionPanel.CloseButton:Hide() end
-    local actionCount = actionPanel:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightSmall')
+    local actionCount = addon.Media.CreateFontString(actionPanel, 'ARTWORK', 'GameFontHighlightSmall')
     actionCount:SetPoint('TOPRIGHT', actionPanel, 'TOPRIGHT', -16, -36)
     self.historyActionCount = actionCount
     self.historyActionButtons = {}
@@ -777,7 +777,7 @@ function chat:BuildHistoryMode()
         local bg = button:CreateTexture(nil, 'BACKGROUND')
         bg:SetAllPoints(button)
         button.bg = bg
-        local label = button:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+        local label = addon.Media.CreateFontString(button, 'ARTWORK', 'GameFontHighlight')
         label:SetPoint('LEFT', button, 'LEFT', 8, 0)
         label:SetPoint('RIGHT', button, 'RIGHT', -8, 0)
         label:SetJustifyH('LEFT')

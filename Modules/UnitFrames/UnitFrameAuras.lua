@@ -99,7 +99,7 @@ local function makeAuraIcon(parent, isDebuff)
     frame.dispelCue:Hide()
     frame.isDebuff = isDebuff
     local count = labels:CreateFontString(nil, 'OVERLAY')
-    count:SetFont(addon.Media.ResolveFont('Bebas Neue'), 12, 'OUTLINE')
+    count:SetFont(addon.Media.ResolveFont(nil, 'Bebas Neue'), 12, 'OUTLINE')
     count:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', 2, -2)
     addon.Utils.apply_font_shadow(count)
     frame.texture = texture
@@ -142,7 +142,7 @@ local function createAuraRows(frame, withPreview, options)
                 sortMethod = options.sort and AuraContainerSortMethod.Default,
                 countOffsetX = 2, countOffsetY = -2,
                 tooltips = true, shadow = true,
-                font = function() return addon.Media.ResolveFont('Bebas Neue'), 12, 'OUTLINE' end,
+                font = function() return addon.Media.ResolveFont(nil, 'Bebas Neue'), 12, 'OUTLINE' end,
             })
         end
         frame.auraRows = {

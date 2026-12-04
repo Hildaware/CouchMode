@@ -132,13 +132,13 @@ local PAD_H    = 8 -- horizontal padding (each side)
 local PAD_V    = 6 -- vertical padding (each side)
 local LINE_GAP = 1 -- gap between title and subtitle
 
-local function place_label(f, db, screenX, screenY, titleText, subText)
+local function place_label(f, db, font, screenX, screenY, titleText, subText)
     local titleSize = db.poiLabelsFontSize
     local subSize   = math_max(7, titleSize - 2)
     local alpha     = db.poiLabelsAlpha
 
     -- ── Title ────────────────────────────────────────────────────────────
-    f.title:SetFont(FONT, titleSize, 'OUTLINE')
+    f.title:SetFont(font, titleSize, 'OUTLINE')
     f.title:SetAlpha(alpha)
     f.title:SetText(titleText)
     local tw = f.title:GetStringWidth()
@@ -147,7 +147,7 @@ local function place_label(f, db, screenX, screenY, titleText, subText)
     -- ── Subtitle ─────────────────────────────────────────────────────────
     local sw, sh = 0, 0
     if subText and subText ~= '' then
-        f.subtitle:SetFont(FONT, subSize, 'OUTLINE')
+        f.subtitle:SetFont(font, subSize, 'OUTLINE')
         f.subtitle:SetAlpha(alpha)
         f.subtitle:SetText(subText)
         sw = f.subtitle:GetStringWidth()
@@ -181,18 +181,18 @@ local function place_label(f, db, screenX, screenY, titleText, subText)
 end
 
 -- Measures label dimensions without rendering. Safe on a hidden frame.
-local function measure_label(f, db, titleText, subText)
+local function measure_label(f, db, font, titleText, subText)
     local titleSize = db.poiLabelsFontSize
     local subSize   = math_max(7, titleSize - 2)
 
-    f.title:SetFont(FONT, titleSize, 'OUTLINE')
+    f.title:SetFont(font, titleSize, 'OUTLINE')
     f.title:SetText(titleText)
     local tw = f.title:GetStringWidth()
     local th = f.title:GetStringHeight()
 
     local sw, sh = 0, 0
     if subText and subText ~= '' then
-        f.subtitle:SetFont(FONT, subSize, 'OUTLINE')
+        f.subtitle:SetFont(font, subSize, 'OUTLINE')
         f.subtitle:SetText(subText)
         sw = f.subtitle:GetStringWidth()
         sh = f.subtitle:GetStringHeight()
@@ -314,12 +314,14 @@ function map.updatePOILabels()
     local scratch  = map.poiLabelPool[POOL_SIZE]
     local placed_n = 0
     local poolIdx  = 1
+    local general = addon.Media.GetGeneralFont()
+    local font = general and addon.Media.ResolveFont(general) or FONT
 
     for _, poi in ipairs(poi_candidates) do
         if poolIdx >= POOL_SIZE then break end
 
         local sx, sy, title, sub = poi[1], poi[2], poi[4], poi[5]
-        local fw, fh = measure_label(scratch, db, title, sub)
+        local fw, fh = measure_label(scratch, db, font, title, sub)
         local rx = sx - fw * 0.5
         local ry = sy + 26 - fh * 0.5
 
@@ -335,7 +337,7 @@ function map.updatePOILabels()
         if not overlaps then
             local f = acquire_label(map.poiLabelPool, poolIdx)
             if f then
-                place_label(f, db, sx, sy, title, sub)
+                place_label(f, db, font, sx, sy, title, sub)
                 poolIdx  = poolIdx + 1
                 placed_n = placed_n + 1
                 if not placed_rects[placed_n] then placed_rects[placed_n] = {} end

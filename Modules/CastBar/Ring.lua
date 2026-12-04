@@ -148,11 +148,11 @@ function castRing:CreateUI()
     gui.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     gui.icon:AddMaskTexture(gui.iconMask)
 
-    gui.spellName = gui.frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    gui.spellName = addon.Media.CreateFontString(gui.frame, "OVERLAY", "GameFontNormal")
     gui.spellName:SetPoint("TOP", gui.frame, "BOTTOM", 0, -4)
     gui.spellName:SetTextColor(1, 1, 1, 1)
 
-    gui.castTimer = gui.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    gui.castTimer = addon.Media.CreateFontString(gui.frame, "OVERLAY", "GameFontNormalSmall")
     gui.castTimer:SetPoint("TOP", gui.spellName, "BOTTOM", 0, -2)
     gui.castTimer:SetTextColor(1, 0.82, 0, 1)
 

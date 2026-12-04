@@ -106,6 +106,7 @@ function catalog:Create(options)
     if not f.TitleText and f.TitleContainer then f.TitleText = f.TitleContainer.TitleText end
     if f.SetTitle then f:SetTitle(options.title or '')
     elseif f.TitleText then f.TitleText:SetText(options.title or '') end
+    addon.Media.ApplyGeneralFont(f.TitleText)
     f.CloseButton:SetScript('OnClick', function() if options.onClose then options.onClose() else f:Hide() end end)
     f:SetScript('OnShow', function(frame) if options.onShow then options.onShow(frame) end end)
     f:SetScript('OnHide', function(frame) if options.onHide then options.onHide(frame) end end)
@@ -155,6 +156,7 @@ function catalog:Create(options)
     i.resizeGrip = grip
     if options.search then
         local search = CreateFrame('EditBox', nil, header, 'SearchBoxTemplate'); search:SetSize(200, 16); search:SetPoint('RIGHT', header, 'RIGHT', -4, 0); search:SetAutoFocus(false)
+        addon.Media.ApplyGeneralEditBoxFont(search)
         search:HookScript('OnTextChanged', function(box) if options.onSearch then options.onSearch(box:GetText()) end end)
         i.searchBox = search
     end

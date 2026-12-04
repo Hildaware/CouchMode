@@ -140,15 +140,19 @@ end
 ---@return { name: string, path: string, size: number }
 function database:GetFont()
     local font = database.internal.Font
-    return { name = font.Name, path = font.Path, size = font.Size }
+    local path = font.Path
+    if font.Name == addon.Media.INHERIT_FONT then
+        local general = addon.Media.GetGeneralFont()
+        path = general and addon.Media.ResolveFont(general) or ACCIDENTAL_PRESIDENCY_FONT_PATH
+    end
+    return { name = font.Name, path = path, size = font.Size }
 end
 
 ---@param name string
----@param path string
-function database:SetFont(name, path)
+function database:SetFont(name)
     local font = database.internal.Font
     font.Name = name
-    font.Path = path
+    font.Path = name ~= addon.Media.INHERIT_FONT and addon.Media.ResolveFont(name) or nil
 
     bagsModule.Inventory:UpdateGUI(enums.InventoryType.Inventory)
     bagsModule.Bank:UpdateGUI(enums.InventoryType.Bank)

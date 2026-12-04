@@ -23,8 +23,8 @@ local function fontOptions(name, prefix, order, automaticColorKey)
     end
     local args = {
         face = {
-            name = 'Font', type = 'select', order = 1,
-            values = addon.Media.GetFontOptions(),
+            name = 'Font Override', type = 'select', order = 1,
+            values = addon.Media.GetFontOverrideOptions,
             get = function() return db()[prefix .. 'FontFace'] end,
             set = function(_, value) set('FontFace', value) end,
         },
