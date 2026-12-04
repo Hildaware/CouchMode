@@ -90,9 +90,15 @@ local function buildFrame()
     f.bar.fill:SetStatusBarTexture(BAR_TEX)
     f.bar.fill:SetAlpha(0.75)
     f.bar.fill:SetFrameLevel(f.bar.absorb:GetFrameLevel() + 1)
+    f.bar.tintFill = addon.UnitFrameBar.CreateStaticHealthFill(f.bar, f.bar.fill)
 
     do
-        local b = addon.Utils.create_border_textures(f.bar.fill, f.bar)
+        local border = CreateFrame("Frame", nil, f.bar.fill)
+        border:SetAllPoints(f.bar)
+        -- Keep the rectangular outline above the clipped fill tiles.
+        border:SetFrameLevel(f.bar.fill:GetFrameLevel() + 3)
+        border:EnableMouse(false)
+        local b = addon.Utils.create_border_textures(border, f.bar)
         addon.Utils.apply_border_textures(f.bar, b, true, 1, 0, 0, 0, 1)
     end
 
@@ -118,6 +124,11 @@ local function buildFrame()
     f.elite:Hide()
 
     return f
+end
+
+function nameplates.setHealthBarColor(f, r, g, b, a)
+    f.bar.fill:SetStatusBarColor(r, g, b, a)
+    if f.bar.tintFill then f.bar.tintFill(r, g, b) end
 end
 
 local function ensureCombatFrames(f)

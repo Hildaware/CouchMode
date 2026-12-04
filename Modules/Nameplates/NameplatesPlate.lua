@@ -148,9 +148,9 @@ local function updateBarColor(f, unit)
     if UnitIsPlayer(unit) then
         local c = nameplates.getPlayerClassColor(unit)
         if c then
-            f.bar.fill:SetStatusBarColor(c.r, c.g, c.b)
+            nameplates.setHealthBarColor(f, c.r, c.g, c.b)
         else
-            f.bar.fill:SetStatusBarColor(UnitSelectionColor(unit))
+            nameplates.setHealthBarColor(f, UnitSelectionColor(unit))
         end
         return
     end
@@ -171,12 +171,12 @@ local function updateBarColor(f, unit)
         else -- tank threat==3, or DPS threat==0
             tc = THREAT_COLOR_SAFE
         end
-        f.bar.fill:SetStatusBarColor(tc[1], tc[2], tc[3])
+        nameplates.setHealthBarColor(f, unpack(tc))
         return
     end
 
     -- Default: safe blue
-    f.bar.fill:SetStatusBarColor(THREAT_COLOR_SAFE[1], THREAT_COLOR_SAFE[2], THREAT_COLOR_SAFE[3])
+    nameplates.setHealthBarColor(f, unpack(THREAT_COLOR_SAFE))
 end
 
 local function getBasicHealth(unit)
@@ -892,7 +892,7 @@ function nameplates.debugShow()
     debugFrame.questIcon:Show()
 
     debugFrame.bar:Show()
-    debugFrame.bar.fill:SetStatusBarColor(0.9, 0.1, 0.1)
+    nameplates.setHealthBarColor(debugFrame, 0.9, 0.1, 0.1)
     debugFrame.bar.fill:SetMinMaxValues(0, 100)
     debugFrame.bar.fill:SetValue(65)
     nameplates.applyLayout(debugFrame, nameplates.PlateType.Full)

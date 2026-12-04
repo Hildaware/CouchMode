@@ -15,6 +15,8 @@ local POWER_FILL = { atlas = 'Skillbar_Fill_Flipbook_Blacksmithing', columns = 2
 local FLAT_BAR_TEXTURE = 'Interface\\Buttons\\WHITE8X8'
 local FILL_LOOP_DURATION = 4.0
 local FILL_OVERLAY_OPACITY = 0.4
+local STATIC_FILL_OVERLAY_OPACITY = 0.14
+local STATIC_FILL_TEXTURE_SCALE = 0.8
 -- The blend masks feather one quarter of the tile and are balanced for this overlay opacity.
 local TILE_BLEND_FRACTION = 0.25
 local TILE_BLEND_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\UnitBarTileBlend'
@@ -82,14 +84,21 @@ local function setFillAnimated(fill, animate)
     end
 end
 
-local function createFlipbookFill(frame, art)
-    local bar = frame.bar
+local function createFlipbookFill(layoutFrame, bar, art, static)
     local nativeFill = bar:GetStatusBarTexture()
     local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(art.atlas)
     if not atlas then return end
     -- Profession skill sheets have 34-pixel cells and can vary in row count.
     local rows = math.floor(atlas.height / art.frameHeight)
     if rows < 1 then return end
+    local textureSource, cellLeft, cellTop
+    if static then
+        textureSource = atlas.file or atlas.filename
+        if not textureSource then return end
+        -- Use the last cell, which is also the resting frame on unit bars.
+        cellLeft = atlas.rightTexCoord - (atlas.rightTexCoord - atlas.leftTexCoord) / art.columns
+        cellTop = atlas.bottomTexCoord - (atlas.bottomTexCoord - atlas.topTexCoord) / rows
+    end
     local frameCount = art.columns * rows
     local duration = art.duration or FILL_LOOP_DURATION
     local looping = art.looping or 'REPEAT'
@@ -100,8 +109,11 @@ local function createFlipbookFill(frame, art)
     clip:SetClipsChildren(true)
     clip:Hide()
 
-    local animation = clip:CreateAnimationGroup()
-    animation:SetLooping(looping)
+    local animation
+    if not static then
+        animation = clip:CreateAnimationGroup()
+        animation:SetLooping(looping)
+    end
     local tiles = {}
     local fill = {
         tiles = tiles, animation = animation, clip = clip, reverseOnPlay = looping == 'BOUNCE',
@@ -113,32 +125,41 @@ local function createFlipbookFill(frame, art)
     local layoutWidth, layoutHeight, layoutPixel
 
     local function layoutTiles()
-        local width, height = bar:GetSize()
+        -- The status bar can inherit secret geometry from its fill. Tile against the outer frame.
+        local width, height = layoutFrame:GetSize()
+        if isSecret(width) or isSecret(height) then return end
         if width <= 0 or height <= 0 then return end
-        local pixel = Bar.ScreenPixel(bar)
+        local pixel = not static and Bar.ScreenPixel(layoutFrame)
         if width == layoutWidth and height == layoutHeight and pixel == layoutPixel then return end
-        local artPixel = height / frameHeight
-        local textureWidth = height * frameAspect
+        local textureHeight = static and height * STATIC_FILL_TEXTURE_SCALE or height
+        local artPixel = textureHeight / frameHeight
+        local textureWidth = textureHeight * frameAspect
         local leftCrop = art.leftCropPixels * artPixel
         local rightCrop = (art.rightCropPixels or 0) * artPixel
-        local tileWidth = math.floor((textureWidth - leftCrop - rightCrop) / pixel) * pixel
+        local tileWidth = textureWidth - leftCrop - rightCrop
+        if pixel then tileWidth = math.floor(tileWidth / pixel) * pixel end
         if tileWidth <= 0 then return end
         local tileStep = art.blendTiles and tileWidth * (1 - TILE_BLEND_FRACTION) or tileWidth
         local tileCount = 1 + math.ceil(math.max(0, width - tileWidth) / tileStep)
         local needsTiles = tileCount > #tiles
 
         if needsTiles then
-            animation:Stop()
+            if animation then animation:Stop() end
             for index = #tiles + 1, tileCount do
                 local tile = CreateFrame('Frame', nil, clip)
                 tile:SetClipsChildren(true)
                 local texture = tile:CreateTexture(nil, 'ARTWORK')
-                texture:SetAtlas(art.atlas)
+                if static then
+                    texture:SetTexture(textureSource)
+                    texture:SetTexCoord(cellLeft, atlas.rightTexCoord, cellTop, atlas.bottomTexCoord)
+                else
+                    texture:SetAtlas(art.atlas)
+                end
                 texture:SetDesaturated(true)
-                texture:SetAlpha(FILL_OVERLAY_OPACITY)
+                texture:SetAlpha(static and STATIC_FILL_OVERLAY_OPACITY or FILL_OVERLAY_OPACITY)
                 texture:SetSnapToPixelGrid(false)
                 texture:SetTexelSnappingBias(0)
-                frame:ApplyBarMask(texture)
+                if not static then layoutFrame:ApplyBarMask(texture) end
                 if art.blendTiles then
                     local blendMask = tile:CreateMaskTexture()
                     blendMask:SetAllPoints(tile)
@@ -151,26 +172,28 @@ local function createFlipbookFill(frame, art)
                 tile.texture = texture
                 tiles[index] = tile
 
-                local flipbook = animation:CreateAnimation('FlipBook')
-                flipbook:SetTarget(texture)
-                flipbook:SetDuration(duration)
-                flipbook:SetOrder(1)
-                flipbook:SetFlipBookColumns(art.columns)
-                flipbook:SetFlipBookRows(rows)
-                flipbook:SetFlipBookFrames(frameCount)
-                flipbook:SetFlipBookFrameWidth(0)
-                flipbook:SetFlipBookFrameHeight(0)
+                if animation then
+                    local flipbook = animation:CreateAnimation('FlipBook')
+                    flipbook:SetTarget(texture)
+                    flipbook:SetDuration(duration)
+                    flipbook:SetOrder(1)
+                    flipbook:SetFlipBookColumns(art.columns)
+                    flipbook:SetFlipBookRows(rows)
+                    flipbook:SetFlipBookFrames(frameCount)
+                    flipbook:SetFlipBookFrameWidth(0)
+                    flipbook:SetFlipBookFrameHeight(0)
+                end
             end
         end
 
         -- Crop only the repeated art. The outer clip still follows the native fill.
         for index, tile in ipairs(tiles) do
             tile:ClearAllPoints()
-            tile:SetPoint('LEFT', bar, 'LEFT', (index - 1) * tileStep, 0)
-            tile:SetSize(tileWidth, height)
+            tile:SetPoint('LEFT', layoutFrame, 'LEFT', (index - 1) * tileStep, 0)
+            tile:SetSize(tileWidth, textureHeight)
             tile.texture:ClearAllPoints()
             tile.texture:SetPoint('LEFT', tile, 'LEFT', -leftCrop, 0)
-            tile.texture:SetSize(textureWidth, height)
+            tile.texture:SetSize(textureWidth, textureHeight)
             if tile.blendMask and index <= tileCount then
                 local blendTexture = TILE_BLEND_MIDDLE
                 if tileCount == 1 then
@@ -188,7 +211,7 @@ local function createFlipbookFill(frame, art)
             tile:SetShown(index <= tileCount)
         end
 
-        if needsTiles then
+        if needsTiles and animation then
             setFillAnimated(fill, fill.isAnimating)
         end
         layoutWidth, layoutHeight, layoutPixel = width, height, pixel
@@ -285,6 +308,15 @@ local function tintFill(fill, color)
     end
 end
 
+function Bar.CreateStaticHealthFill(layoutFrame, bar)
+    local fill = createFlipbookFill(layoutFrame, bar, HEALTH_FILL, true)
+    if not fill then return end
+    layoutFrame:HookScript('OnSizeChanged', fill.layoutTiles)
+    fill.layoutTiles()
+    fill.clip:Show()
+    return function(r, g, b) tintFill(fill, { r, g, b }) end
+end
+
 local function setFillTint(self, r, g, b)
     local previous = self.fillTint
     if previous and not isSecret(previous[1]) and not isSecret(previous[2]) and not isSecret(previous[3])
@@ -328,7 +360,7 @@ end
 function BarMixin:PrepareFillStyle(style)
     local fill = self.fills[style]
     if fill == nil then
-        fill = createFlipbookFill(self, FILL_STYLES[style]) or false
+        fill = createFlipbookFill(self, self.bar, FILL_STYLES[style]) or false
         self.fills[style] = fill
     end
     return fill
