@@ -10,13 +10,17 @@ local isSecret = addon.Utils.IsSecretValue
 local measureWidth = addon.TipsUtils.measureWidth
 
 local function nameColor(unit)
-    if UnitIsPlayer(unit) then
-        local r, g, b = addon.TRPUtils.getRPColor(unit)
-        if r then return r, g, b end
-        local _, class = UnitClass(unit)
-        local c = not isSecret(class) and class and RAID_CLASS_COLORS[class]
-        if c then return c.r, c.g, c.b end
+    if not UnitIsPlayer(unit) then
+        local color = addon.Utils.GetUnitNameColor(unit)
+        return color.r, color.g, color.b
     end
+
+    local r, g, b = addon.TRPUtils.getRPColor(unit)
+    if r then return r, g, b end
+    local _, class = UnitClass(unit)
+    local classColor = not isSecret(class) and class and RAID_CLASS_COLORS[class]
+    if classColor then return classColor.r, classColor.g, classColor.b end
+
     if UnitCanAttack("player", unit) then
         local c = FACTION_BAR_COLORS[4]
         if c then return c.r, c.g, c.b end
