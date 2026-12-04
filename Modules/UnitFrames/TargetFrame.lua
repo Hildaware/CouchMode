@@ -10,7 +10,6 @@ local registerEvent = addon.Utils.RegisterEventIfValid
 local FRIENDLY_HEALTH = { 0.2, 0.8, 0.2 }
 local HOSTILE_HEALTH = { 0.9, 0.23, 0.16 }
 local NEUTRAL_HEALTH = { 0.95, 0.72, 0.25 }
-local DEFAULT_LEVEL_COLOR = { r = 1, g = 0.82, b = 0 }
 local TARGET_WIDTH = 368
 local NAME_SIZE = 22
 local NAME_GAP = 6
@@ -58,25 +57,11 @@ function TargetFrameMixin:UpdateNameColor(_, unit)
     self.name:SetTextColor(color.r, color.g, color.b)
 end
 
-local function getLevelColor(level)
-    if isSecret(level) or type(level) ~= 'number' or level <= 0 then return end
-    local canAttack = UnitCanAttack('player', 'target')
-    if isSecret(canAttack) or not canAttack then return DEFAULT_LEVEL_COLOR end
-
-    if C_PlayerInfo and C_PlayerInfo.GetContentDifficultyCreatureForPlayer and GetDifficultyColor then
-        local difficulty = C_PlayerInfo.GetContentDifficultyCreatureForPlayer('target')
-        if not isSecret(difficulty) and difficulty ~= nil then
-            return GetDifficultyColor(difficulty) or DEFAULT_LEVEL_COLOR
-        end
-    end
-    return GetCreatureDifficultyColor and GetCreatureDifficultyColor(level) or DEFAULT_LEVEL_COLOR
-end
-
 function TargetFrameMixin:UpdateLevel(event, unit)
     if self.preview or not UnitExists('target') then return end
     if event == 'UNIT_LEVEL' and (isSecret(unit) or (unit ~= 'target' and unit ~= 'player')) then return end
     local level = (UnitEffectiveLevel or UnitLevel)('target')
-    self.levelBadge:SetLevel(level, getLevelColor(level))
+    self.levelBadge:SetLevel(level, addon.Utils.GetUnitLevelColor('target', level))
 end
 
 function TargetFrameMixin:UpdateRaidMarker()

@@ -253,9 +253,15 @@ function tips.buildUnitInfo()
                     self.faction:SetText("")
                 end
             else
-                local lvl = UnitLevel(unit)
-                local lvlStr = (not isSecret(lvl) and lvl and lvl > 0) and tostring(lvl) or "??"
-                self.level:SetText(lvlStr)
+                local level = (UnitEffectiveLevel or UnitLevel)(unit)
+                local color = addon.Utils.GetUnitLevelColor(unit, level)
+                if color then
+                    self.level:SetFormattedText("%d", level)
+                    self.level:SetTextColor(color.r, color.g, color.b)
+                else
+                    self.level:SetText("??")
+                    self.level:SetTextColor(1, 1, 1)
+                end
                 self.levelBadge:Show()
                 self.faction:SetText("")
                 local cl = UnitClassification(unit)

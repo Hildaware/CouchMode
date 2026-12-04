@@ -160,6 +160,23 @@ function addon.Utils.GetUnitNameColor(unit)
     return color or DEFAULT_NAME_COLOR
 end
 
+local DEFAULT_LEVEL_COLOR = { r = 1, g = 0.82, b = 0 }
+
+function addon.Utils.GetUnitLevelColor(unit, level)
+    local isSecret = addon.Utils.IsSecretValue
+    if isSecret(level) or type(level) ~= 'number' or level <= 0 then return end
+    local canAttack = UnitCanAttack('player', unit)
+    if isSecret(canAttack) or not canAttack then return DEFAULT_LEVEL_COLOR end
+
+    if C_PlayerInfo and C_PlayerInfo.GetContentDifficultyCreatureForPlayer and GetDifficultyColor then
+        local difficulty = C_PlayerInfo.GetContentDifficultyCreatureForPlayer(unit)
+        if not isSecret(difficulty) and difficulty ~= nil then
+            return GetDifficultyColor(difficulty) or DEFAULT_LEVEL_COLOR
+        end
+    end
+    return GetCreatureDifficultyColor and GetCreatureDifficultyColor(level) or DEFAULT_LEVEL_COLOR
+end
+
 function addon.Utils.SetUnitNameText(fontString, text, surname)
     if fontString.ClearText and addon.Utils.IsSecretValue(fontString:GetText()) then fontString:ClearText() end
     if addon.Utils.IsFlavor("forever") and type(surname) == "string"
