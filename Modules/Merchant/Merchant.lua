@@ -117,6 +117,11 @@ function merchant:OnEnable()
     for _, event in ipairs(REFRESH_EVENTS) do
         utils.RegisterEventIfValid(self, event, 'OnRefreshEvent')
     end
+    if addon.Profiles.FitsToScreen() then
+        for _, event in ipairs({ 'DISPLAY_SIZE_CHANGED', 'UI_SCALE_CHANGED' }) do
+            utils.RegisterEventIfValid(self, event, 'RefreshScreenFit')
+        end
+    end
     if MerchantFrame:IsShown() then self:Open() end
 end
 
@@ -175,7 +180,7 @@ function merchant:RestoreNative()
 end
 
 function merchant:SaveGeometry()
-    if not self.catalog or not self.catalog.frame:IsShown() then return end
+    if self.fittingScreen or not self.catalog or not self.catalog.frame:IsShown() then return end
     local frame = self.catalog.frame
     local left, top = frame:GetLeft(), frame:GetTop()
     if not left or not top then return end
@@ -183,6 +188,15 @@ function merchant:SaveGeometry()
     self.profile.height = math.floor(frame:GetHeight() + 0.5)
     self.profile.x = math.floor(left + 0.5)
     self.profile.y = math.floor(top - UIParent:GetTop() + 0.5)
+end
+
+function merchant:RefreshScreenFit()
+    local frame = self.catalog.frame
+    self.fittingScreen = true
+    frame:SetSize(addon.Profiles.FitDimension(self.profile.width, UIParent:GetWidth()),
+        addon.Profiles.FitDimension(self.profile.height, UIParent:GetHeight()))
+    self.fittingScreen = nil
+    if self.active then self:PlaceView() end
 end
 
 function merchant:PlaceView()
@@ -239,7 +253,7 @@ function merchant:Open()
         self.catalog.searchBox:SetText('')
         self.settingSearchText = false
     end
-    self:PlaceView()
+    if addon.Profiles.FitsToScreen() then self:RefreshScreenFit() else self:PlaceView() end
     self.catalog:Show()
     self:Refresh()
     C_Timer.After(0, function()

@@ -24,7 +24,7 @@ Feed.__index = Feed
 local PADDING = Widgets.PADDING
 Feed.PADDING = PADDING
 
-local GROUP_GAP = 12
+local GROUP_GAP = 6
 local MESSAGE_FADE_TIME = 0.35
 local LAYOUT_ANIMATION_TIME = 0.3
 

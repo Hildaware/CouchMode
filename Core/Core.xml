@@ -19,5 +19,11 @@
     <Include file = 'StatusBarBase.lua' />
     <Include file = 'QuestUtils.lua' />
     <Include file = 'TRPUtils.lua' />
+    <Include file = 'Profiles.lua' />
+    <Include file = 'ProfileSharing.lua' />
+    <Include file = 'ProfileOptions.lua' />
+    <Include file = 'ProfilePresets.lua' />
+    <Include file = 'ModulePreview.lua' />
+    <Include file = 'ProfileWizard.lua' />
     <Include file = 'Options.lua' />
 </UI>

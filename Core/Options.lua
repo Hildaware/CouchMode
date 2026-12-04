@@ -101,6 +101,8 @@ function options:OnInitialize()
 
     addon.db = LibStub("AceDB-3.0"):New("CouchModeDB", defaults, true)
 
+    addon.Profiles.Initialize(addon.db, defaults.profile)
+
     -- Migrate legacy profiles before any module reads its settings.
     if addon.ChatMigration then addon.ChatMigration.Run(addon.db) end
 
@@ -125,6 +127,7 @@ function options:OnInitialize()
                         })
                     end,
                 },
+                profiles = addon.Profiles.GetOptions(),
                 fontWarning = {
                     name = GENERAL_FONT_WARNING .. ' Applying the change reloads the UI.',
                     type = 'description', order = 2,

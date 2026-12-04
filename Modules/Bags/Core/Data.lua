@@ -81,8 +81,10 @@ end
 
 function database:OnInitialize()
     database.internal = addon.db.profile.bags
-    if database.internal.Font.Path == LEGACY_FONT_PATH then
-        database.internal.Font.Path = ACCIDENTAL_PRESIDENCY_FONT_PATH
+    local font = database.internal.Font
+    if font.Path == LEGACY_FONT_PATH then font.Path = ACCIDENTAL_PRESIDENCY_FONT_PATH end
+    if addon.Profiles.FitsToScreen() and font.Name ~= addon.Media.INHERIT_FONT then
+        font.Path = addon.Media.ResolveFont(font.Name)
     end
 end
 

@@ -288,7 +288,9 @@ function chat:ApplyLayout(rebuild)
 
     local direction = db().growthDirection == 'top' and 'top' or 'bottom'
     self:SetPanelScale(db().scale or 1, direction)
-    self.feed:SetWidth(db().width - FEED_LEFT_PAD - FEED_RIGHT_PAD)
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local width = addon.Profiles.FitDimension(db().width, UIParent:GetWidth() / scale)
+    self.feed:SetWidth(math.max(1, width - FEED_LEFT_PAD - FEED_RIGHT_PAD))
     local historyMode = self.feed:IsBrowsingHistory()
     local controlHeight = (self.filterReserved and FILTER_BAR_H or 0)
         + (self.inputReserved and INPUT_STRIP_H or 0)
@@ -317,7 +319,7 @@ function chat:ApplyLayout(rebuild)
     end
 
     panelHeight = math.max(0, math.min(screenHeight, panelHeight))
-    self:ResizePanel(db().width, panelHeight, direction)
+    self:ResizePanel(width, panelHeight, direction)
     self:ApplyPanelBackgroundOpacity()
 
     self.filterBar:SetShown(self.filterReserved)

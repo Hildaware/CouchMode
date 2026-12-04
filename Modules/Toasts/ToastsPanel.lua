@@ -320,10 +320,10 @@ function toasts:ApplyLayout()
     local frame = self.panel
     if not frame then return end
 
-    local width = db().width or DEFAULT_WIDTH
+    local width = addon.Profiles.FitDimension(db().width or DEFAULT_WIDTH, UIParent:GetWidth())
 
     if self.feed then
-        self.feed:SetWidth(width - PAD * 2)
+        self.feed:SetWidth(math.max(1, width - PAD * 2))
         local viewportHeight = self.feed:GetTailHeight(db().maxItems or DEFAULT_MAX_ITEMS)
         frame:SetSize(width, viewportHeight + PAD * 2)
         self.feed:SetViewportHeight(viewportHeight)

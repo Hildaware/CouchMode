@@ -20,11 +20,13 @@ view.proto = {}
 local function geometry(type)
     local compact = database:GetViewType() == enums.ViewType.Compact
     local point = type == enums.InventoryType.Inventory and 'TOPRIGHT' or 'TOPLEFT'
+    local width = addon.Profiles.FitDimension(database:GetInventoryViewWidth(), UIParent:GetWidth())
     if compact then
         local position = database:GetViewPosition(type)
-        return { width = database:GetInventoryViewWidth(), height = database:GetViewHeight(type), point = 'TOPLEFT', relativePoint = 'BOTTOMLEFT', x = position.x, y = position.y }
+        local height = addon.Profiles.FitDimension(database:GetViewHeight(type), UIParent:GetHeight())
+        return { width = width, height = height, point = 'TOPLEFT', relativePoint = 'BOTTOMLEFT', x = position.x, y = position.y }
     end
-    return { width = database:GetInventoryViewWidth(), height = math.floor(GetScreenHeight()), point = point, relativePoint = point }
+    return { width = width, height = math.floor(GetScreenHeight()), point = point, relativePoint = point }
 end
 
 local function HasNativeGamepadNavigation()
@@ -118,12 +120,17 @@ function view:Create(inventoryType)
         headerHeight = sizes.Header, toolbarHeight = sizes.Filters + 20, columnHeaderHeight = sizes.ListViewHeader, footerHeight = sizes.Footer,
         sectionHeight = database:GetItemViewHeight(), rowHeight = database:GetItemViewHeight(),
         onClose = function() if inventoryType == enums.InventoryType.Inventory then bags:ToggleAllBags() else bags:CloseBank() end; bags.status.visitingWarbank = false end,
-        onResize = function(frame) if database:GetViewType() == enums.ViewType.Compact then database:SetViewHeight(inventoryType, frame:GetHeight()) end end,
+        onResize = function(frame)
+            if not i.fittingScreen and database:GetViewType() == enums.ViewType.Compact then
+                database:SetViewHeight(inventoryType, frame:GetHeight())
+            end
+        end,
         onLayoutChanged = function(catalog) i:LayoutChildren(catalog) end,
         sectionRenderer = categoryHeaders:CreateRenderer(inventoryType == enums.InventoryType.Inventory and session.InventoryCollapsedCategories or session.BankCollapsedCategories, function() i:Update() end),
         rowRenderer = itemFrame:CreateRenderer(),
     })
     local f = i.catalog.frame
+    if addon.Profiles.FitsToScreen() then f:SetClampedToScreen(true) end
     -- Bags-only compatibility aliases. Core never relies on these.
     f.Header, f.ListView, f.scroller, f.footer = i.catalog.headerActions, i.catalog.content, i.catalog.scrollFrame, i.catalog.footer
     f.texture = f:CreateTexture(nil, 'BACKGROUND'); f.texture:SetAllPoints(f); f.texture:SetColorTexture(0, 0, 0, database:GetBackgroundOpacity())
@@ -521,8 +528,14 @@ function view.proto:Update(searchText, resetScroll)
     self:RefreshNativeGamepadNavigation()
 end
 
+function view.proto:ApplyGeometry()
+    self.fittingScreen = addon.Profiles.FitsToScreen()
+    self.catalog:SetGeometry(geometry(self.type))
+    self.fittingScreen = nil
+end
+
 function view.proto:UpdateGUI(inventoryType)
-    self.viewType = database:GetViewType(); self.catalog:SetGeometry(geometry(inventoryType)); self.widget.texture:SetColorTexture(0, 0, 0, database:GetBackgroundOpacity())
+    self.viewType = database:GetViewType(); self:ApplyGeometry(); self.widget.texture:SetColorTexture(0, 0, 0, database:GetBackgroundOpacity())
     local compact = self.viewType == enums.ViewType.Compact
     self.catalog.headerActions:EnableMouse(compact)
     self.catalog.resizeGrip:SetShown(compact)

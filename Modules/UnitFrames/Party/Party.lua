@@ -116,6 +116,7 @@ function party:ApplyLayout()
     end
     local settings = db()
     local width, scale = settings.width, settings.scale
+    width = addon.Profiles.FitDimension(width, UIParent:GetWidth() / scale)
     local growsUp = settings.growthDirection == 'up'
     local offset = growsUp and STACK_SPAN or 0
     if container:GetScale() ~= scale then container:SetScale(scale) end
@@ -130,7 +131,7 @@ function party:ApplyLayout()
         -- Keep saved positions in the down-growing coordinates of the first row.
         growthOffset = offset
         editModeDefault.y = DEFAULT_Y + offset
-        container:SetClampedToScreen(growsUp)
+        container:SetClampedToScreen(growsUp or addon.Profiles.FitsToScreen())
         self:ApplyAnchor()
     end
     for i, frame in ipairs(self.frames) do

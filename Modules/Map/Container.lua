@@ -339,4 +339,4 @@ end
 
 -- Blizzard Key Bindings panel display strings
 BINDING_HEADER_COUCHMODE = "CouchMode" ---@diagnostic disable-line: lowercase-global
-BINDING_NAME_COUCHMODE_MINIMAP_GROWTOGGLE = "Toggle Mimimap Expanded" ---@diagnostic disable-line: lowercase-global
+BINDING_NAME_COUCHMODE_MINIMAP_GROWTOGGLE = "Toggle Minimap Expanded" ---@diagnostic disable-line: lowercase-global

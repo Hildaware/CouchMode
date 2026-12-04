@@ -16,6 +16,7 @@ function tips.applyAnchor(f)
     local layoutName = EditMode:GetActiveLayoutName() or 'Default'
     local pos = db.positions[layoutName] or db.positions['Default']
 
+    if addon.Profiles.FitsToScreen() then f:SetClampedToScreen(true) end
     f:ClearAllPoints()
     f:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
 end

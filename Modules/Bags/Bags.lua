@@ -93,6 +93,12 @@ end
 
 function bags:OnDisable()
     self.nativeBagTogglePending = nil
+    if addon.Profiles.FitsToScreen() then
+        self:UnregisterEvent('DISPLAY_SIZE_CHANGED')
+        self:UnregisterEvent('UI_SCALE_CHANGED')
+        self:UnregisterEvent('PLAYER_REGEN_ENABLED')
+    end
+    self.pendingScreenFit = nil
     if bags.bags.Inventory then
         bags.bags.Inventory:Hide()
         bags.bags.Inventory = nil
@@ -112,6 +118,11 @@ function bags:OnEnable()
     bags.bags.FocusedNode = nil
     bags.bags.Inventory:UpdateGUI(enums.InventoryType.Inventory)
     bags.bags.Bank:UpdateGUI(enums.InventoryType.Bank)
+    if addon.Profiles.FitsToScreen() then
+        for _, event in ipairs({ 'DISPLAY_SIZE_CHANGED', 'UI_SCALE_CHANGED', 'PLAYER_REGEN_ENABLED' }) do
+            addon.Utils.RegisterEventIfValid(self, event, 'RefreshScreenFit')
+        end
+    end
 
     table.insert(UISpecialFrames, bags.bags.Inventory:GetName())
     table.insert(UISpecialFrames, bags.bags.Bank:GetName())
@@ -142,6 +153,15 @@ function bags:OnEnable()
 
     events:Register('ConsoleBagsBankToggle', bags.OnBankUpdate)
     events:Register('ConsoleBagsToggle', bags.OnUpdate)
+end
+
+function bags:RefreshScreenFit(event)
+    if event == 'PLAYER_REGEN_ENABLED' and not self.pendingScreenFit then return end
+    if InCombatLockdown() then self.pendingScreenFit = true; return end
+    self.pendingScreenFit = nil
+    if not bags.bags.Inventory or not bags.bags.Bank then return end
+    bags.bags.Inventory:ApplyGeometry()
+    bags.bags.Bank:ApplyGeometry()
 end
 
 function bags:OnNativeCombinedBagToggle()

@@ -29,6 +29,9 @@ local moduleByFrame = {}
 
 ---Register a frame with the active Edit Mode backend.
 function editMode:RegisterFrame(frame, callback, default, name)
+    if addon.Profiles.FitsToScreen() and not InCombatLockdown() then
+        frame:SetClampedToScreen(true)
+    end
     backend:AddFrame(frame, function(registeredFrame, layoutName, ...)
         if layoutName then
             callback(registeredFrame, layoutName, ...)
