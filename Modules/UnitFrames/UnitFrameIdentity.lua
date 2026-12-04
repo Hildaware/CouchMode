@@ -6,6 +6,12 @@ local isSecret = addon.Utils.IsSecretValue
 local CUTOUT_TEXTURE = 'Interface\\AddOns\\CouchMode\\Modules\\UnitFrames\\Media\\PortraitCutout.tga'
 local CUTOUT_SCALE = 128 / 120
 local CLASS_TEXTURE = 'Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES'
+local CLASSIFICATION_ATLASES = {
+    elite = 'nameplates-icon-elite-gold',
+    worldboss = 'nameplates-icon-elite-gold',
+    rare = 'nameplates-icon-rareelite',
+    rareelite = 'nameplates-icon-rareelite',
+}
 -- Alpha samples from the bar halo, ordered from its outer edge toward the bar.
 local GLOW_ALPHA = { 2, 6, 10, 15, 20, 27, 36, 58, 160, 161 }
 
@@ -66,6 +72,13 @@ end
 
 local function hasAtlas(atlas)
     return atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) ~= nil
+end
+
+function Identity.SetClassificationIcon(icon, classification)
+    local atlas = not isSecret(classification) and CLASSIFICATION_ATLASES[classification]
+    local shown = not not hasAtlas(atlas)
+    if shown and icon:GetAtlas() ~= atlas then icon:SetAtlas(atlas) end
+    icon:SetShown(shown)
 end
 
 local function createBadge(parent, point, size)

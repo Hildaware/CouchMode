@@ -111,16 +111,7 @@ local function updateElite(f, unit)
         f.elite:Hide()
         return
     end
-    local c = UnitClassification(unit)
-    if c == "elite" or c == "worldboss" then
-        f.elite:SetAtlas("nameplates-icon-elite-gold")
-        f.elite:Show()
-    elseif c == "rareelite" or c == "rare" then
-        f.elite:SetAtlas("nameplates-icon-rareelite")
-        f.elite:Show()
-    else
-        f.elite:Hide()
-    end
+    addon.UnitFrameIdentity.SetClassificationIcon(f.elite, UnitClassification(unit))
 end
 
 local function updateMark(f, unit)
@@ -901,8 +892,7 @@ function nameplates.debugShow()
     SetRaidTargetIconTexture(debugFrame.mark, 8)
     debugFrame.mark:Show()
 
-    debugFrame.elite:SetAtlas("nameplates-icon-elite-gold")
-    debugFrame.elite:Show()
+    addon.UnitFrameIdentity.SetClassificationIcon(debugFrame.elite, "elite")
 
     local PIP_W, PIP_GAP, PIP_MAX = nameplates.PIP_W, nameplates.PIP_GAP, nameplates.PIP_MAX
     local maxPower, current = 5, 3

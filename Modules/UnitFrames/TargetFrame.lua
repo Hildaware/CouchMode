@@ -35,7 +35,7 @@ local EVENTS = {
     PLAYER_LEVEL_UP = 'UpdateLevel',
     UNIT_FACTION = 'UpdateReaction',
     UNIT_FLAGS = 'UpdateNameColor',
-    UNIT_CLASSIFICATION_CHANGED = 'UpdateNameColor',
+    UNIT_CLASSIFICATION_CHANGED = 'UpdateClassification',
     UNIT_AURA = 'UpdateAuras',
     RAID_TARGET_UPDATE = 'UpdateRaidMarker',
 }
@@ -84,6 +84,26 @@ function TargetFrameMixin:UpdateRaidMarker()
     self.raidMarker:SetMarker(GetRaidTargetIndex('target'))
 end
 
+function TargetFrameMixin:SetClassification(classification)
+    local icon = self.classificationIcon
+    local wasShown = icon:IsShown()
+    Identity.SetClassificationIcon(icon, classification)
+    local shown = icon:IsShown()
+    if wasShown == shown then return end
+    self.raidMarker:ClearAllPoints()
+    if shown then
+        self.raidMarker:SetPoint('RIGHT', icon, 'LEFT', -4, -3)
+    else
+        self.raidMarker:SetPoint('CENTER', self.health, 'TOPRIGHT', -self.badgeInset, 0)
+    end
+end
+
+function TargetFrameMixin:UpdateClassification(_, unit)
+    if isSecret(unit) or (unit and unit ~= 'target') or self.preview or not UnitExists('target') then return end
+    self:SetClassification(UnitClassification('target'))
+    self:UpdateNameColor()
+end
+
 function TargetFrameMixin:UpdateAuras(event, unit)
     if isSecret(unit) or (unit and unit ~= 'target') then return end
     if self.enabled and not self.preview and UnitExists('target') then
@@ -120,6 +140,7 @@ function TargetFrameMixin:SetContentShown(shown)
             Auras.Clear(self.auras)
             self.levelBadge:SetLevel(nil)
             self.raidMarker:SetMarker(nil)
+            self:SetClassification(nil)
         end
     end)
 end
@@ -130,6 +151,7 @@ function TargetFrameMixin:Refresh()
     if hasTarget then
         self:UpdateIdentity()
         self:UpdateReaction()
+        self:SetClassification(UnitClassification('target'))
         self:UpdateHealth()
         self:UpdateAuras()
         self:UpdateRaidMarker()
@@ -137,6 +159,7 @@ function TargetFrameMixin:Refresh()
         Auras.Clear(self.auras)
         self.levelBadge:SetLevel(nil)
         self.raidMarker:SetMarker(nil)
+        self:SetClassification(self.preview and 'elite' or nil)
         addon.Utils.SetUnitNameText(self.name, TARGET)
         self.name:SetTextColor(1, 0.93, 0.8)
         self.health:SetBarColor(unpack(HOSTILE_HEALTH))
@@ -237,6 +260,7 @@ local function createTargetFrame()
     target.health = Bar.Create(content, TARGET_WIDTH, HEALTH_HEIGHT, 'health', nil, 'doublePoint')
     target.health:SetBarColor(unpack(HOSTILE_HEALTH))
     local badgeInset = target.health:GetEndDepth() + 10
+    target.badgeInset = badgeInset
     local badgeLevel = target.health.bar:GetFrameLevel() + 3
     target.levelBadge = Identity.CreateLevelBadge(target.health, 'TOPLEFT')
     target.levelBadge:ClearAllPoints()
@@ -246,6 +270,11 @@ local function createTargetFrame()
     target.raidMarker:ClearAllPoints()
     target.raidMarker:SetPoint('CENTER', target.health, 'TOPRIGHT', -badgeInset, 0)
     target.raidMarker:SetFrameLevel(badgeLevel)
+    local classificationOverlay = target.health:CreateOverlay()
+    target.classificationIcon = classificationOverlay:CreateTexture(nil, 'OVERLAY')
+    target.classificationIcon:SetSize(26, 26)
+    target.classificationIcon:SetPoint('CENTER', target.health, 'TOPRIGHT', -badgeInset, 3)
+    target.classificationIcon:Hide()
 
     local auras = CreateFrame('Frame', nil, content)
     auras:SetAllPoints(content)
