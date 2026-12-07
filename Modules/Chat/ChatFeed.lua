@@ -249,18 +249,21 @@ function Feed:GetViewportHeight()
 end
 
 function Feed:GetScrollOffset()
+    if self.anchoredLayout then return self.scrollOffset end
     local offset = self.scrollFrame:GetVerticalScroll()
     if isSecret(offset) or offset == nil then offset = self.scrollOffset end
     return math.max(0, math.min(offset, self.scrollRange))
 end
 
 function Feed:SetScrollOffset(offset)
+    if self.anchoredLayout then return self:SetAnchoredScrollOffset(offset) end
     self.scrollOffset = math.max(0, math.min(offset, self.scrollRange))
     self.scrollFrame:SetVerticalScroll(self.scrollOffset)
 end
 
 --- Bounds in scroll-child coordinates, measured down from the top.
 function Feed:GetMessageBounds(groupIndex, messageIndex)
+    if self.anchoredLayout then return end
     local group = self.widgets[groupIndex]
     local lineOffset = group and group._displayed and group._lineOffsets[messageIndex]
     if not lineOffset then return end
@@ -480,6 +483,7 @@ end
 --- group. Hidden or recycled frames must never provide animation origins.
 function Feed:CaptureLayoutPositions()
     local snapshot = {}
+    if self.anchoredLayout then return snapshot end
     for i = 1, #self.widgets do
         local g = self.widgets[i]
         if g._displayed and g:IsShown() and g.groupData == self.groups[i] then
@@ -532,6 +536,19 @@ end
 ---@param followBottom boolean? animate the viewport along with new content
 ---@param fromOffset number? viewport offset before the content changed
 function Feed:Layout(animate, snapshot, followBottom, fromOffset)
+    if self:NeedsAnchoredLayout() then return self:LayoutAnchored() end
+    if self.anchoredLayout then
+        self.anchoredLayout = false
+        self.anchoredRows = nil
+        for _, g in ipairs(self.widgets) do
+            g:ClearAllPoints()
+            for _, line in ipairs(g.lines) do line:ClearAllPoints() end
+        end
+        for i, g in ipairs(self.widgets) do
+            Widgets.RenderGroup(self, g, self.groups[i], false, 1)
+        end
+        animate, snapshot = false, nil
+    end
     snapshot = snapshot or (animate and self:CaptureLayoutPositions() or {})
     self:StopLayoutAnimation()
 

@@ -251,7 +251,7 @@ function chat:OpenComposer(view)
     local draft = self:GetComposerDraft()
     if not draft then return end
     if not Input:BeginComposer(self.composer.inputAnchor,
-        function() chat:SubmitComposer() end, function() chat:CloseComposer() end) then return end
+        function() chat:OnComposerEnterPressed() end, function() chat:CloseComposer() end) then return end
     self:CloseComposerRing(true)
     self.composerAttached = true
     self.composerClosing = false
@@ -321,15 +321,31 @@ function chat:SubmitComposer()
         self:SetComposerStatus('This destination is unavailable. Choose a channel before sending.')
         return
     end
-    local handler = Input:GetNativeEnterHandler()
-    if not handler then return end
     local draft = Input:CaptureDraft()
     Input:ResetSubmission()
     self.composerSubmitting = true
     -- Sending stays within the hardware-event callback; never defer it to a timer.
-    local ok, err = pcall(handler, editBox)
+    local ok, err = Input:ExecuteNativeEnter()
     self.composerSubmitting = false
-    local submitted, tracked = Input:DidSubmit()
+    self:FinishComposerSubmission(draft, ok, err)
+end
+
+-- Physical Enter already ran Blizzard's handler before the observer fires.
+function chat:OnComposerEnterPressed()
+    if self.composerSubmitting or not self:IsComposerOpen() then return end
+    self:FinishComposerSubmission(Input:GetPendingSubmissionDraft(), true)
+end
+
+function chat:FinishComposerSubmission(draft, ok, err)
+    local editBox = Input:GetEditBox()
+    local submitted, tracked, blocked = Input:DidSubmit()
+    Input:ResetSubmission()
+    if blocked then
+        Input:RestoreDraft(draft)
+        self:SetComposerStatus('Blizzard blocked sending. Your draft has been kept.')
+        Input:Focus()
+        return
+    end
     if not ok then
         if submitted then
             -- Native cleanup can fail after sending; never retain a sent draft.

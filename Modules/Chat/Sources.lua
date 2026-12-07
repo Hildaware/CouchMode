@@ -302,6 +302,7 @@ end
 ---@field channelName string?  Raw channel name (e.g. "1. General")
 ---@field channelBase string?  Channel base name (arg9)
 ---@field channelID   number?  Channel index (arg8)
+---@field noticeType  string?  Original channel notice token, before localization
 ---@field zoneChannelID number?
 ---@field language    string?  Language name
 ---@field languageID  number?
@@ -352,6 +353,38 @@ function M.ChannelDisplayName(name, zoneChannelID)
     return name
 end
 
+local QUIET_CHANNEL_NOTICES = { YOU_CHANGED = true, SUSPENDED = true, RESUMED = true }
+
+-- Channel notices carry a status token, not display text. Match Blizzard's
+-- localized templates; never expose an unknown or restricted token as a line.
+local function channelNoticeText(event, token, sender, other, channelName, channelID)
+    token = safeString(token)
+    if not token then return nil end
+    if event == 'CHAT_MSG_CHANNEL_NOTICE' and QUIET_CHANNEL_NOTICES[token] then return nil end
+    local template = _G['CHAT_' .. token .. '_NOTICE_BN'] or _G['CHAT_' .. token .. '_NOTICE']
+    if token == 'TRIAL_RESTRICTED' then template = CHAT_TRIAL_RESTRICTED_NOTICE_TRIAL or template end
+    if type(template) ~= 'string' then return nil end
+
+    local formatText = format or string.format
+    local channel = safeString(channelName) or ''
+    local index = safeNumber(channelID) or 0
+    local ok, text
+    if event == 'CHAT_MSG_CHANNEL_NOTICE_USER' then
+        if isSecret(sender) or isSecret(other) then return nil end
+        sender, other = safeString(sender) or '', safeString(other)
+        if other then
+            ok, text = pcall(formatText, template, index, channel, sender, other)
+        elseif token == 'INVITE' then
+            ok, text = pcall(formatText, template, channel, sender)
+        else
+            ok, text = pcall(formatText, template, index, channel, sender)
+        end
+    else
+        ok, text = pcall(formatText, template, index, channel)
+    end
+    if ok then return text end
+end
+
 --- Builds a normalized message record from a CHAT_MSG_* payload.
 --- Pure: only reads globals that exist in both WoW and the test harness.
 ---@param event string
@@ -370,6 +403,13 @@ function M.Normalize(event, timestamp, clock, ...)
     if isSecret(hideInLetterbox) then hideInLetterbox = nil end
     if hideInLetterbox == true then return nil end
 
+    local noticeType
+    if event == 'CHAT_MSG_CHANNEL_NOTICE' or event == 'CHAT_MSG_CHANNEL_NOTICE_USER' then
+        noticeType = safeString(text)
+        text = channelNoticeText(event, text, sender, sender2, channelName, channelID)
+        if not text then return nil end
+    end
+
     local record = {
         event = event,
         type = M.ShortType(event),
@@ -383,6 +423,7 @@ function M.Normalize(event, timestamp, clock, ...)
         channelBase = safeString(channelBase),
         channelID = safeNumber(channelID),
         zoneChannelID = safeNumber(zoneChannelID),
+        noticeType = noticeType,
     }
 
     local whisper = category == 'WHISPER'

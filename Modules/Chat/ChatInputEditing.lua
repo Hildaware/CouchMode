@@ -7,7 +7,12 @@ local function get(frame, method, attribute)
     return frame:GetAttribute(attribute)
 end
 
+local getters = { SetChatType = 'GetChatType', SetTellTarget = 'GetTellTarget',
+    SetChannelTarget = 'GetChannelTarget' }
+
 local function set(frame, method, attribute, value)
+    local getter = getters[method]
+    if get(frame, getter, attribute) == value then return end
     if frame[method] then frame[method](frame, value)
     else frame:SetAttribute(attribute, value) end
 end
@@ -15,10 +20,9 @@ end
 local function changedByController(frame, character)
     -- Insert/SetText are programmatic edits. Drive the same autocomplete hooks
     -- as physical typing, without replacing Blizzard's parser or suggestion UI.
-    local changed = frame:GetScript('OnTextChanged')
-    if changed then changed(frame, true) end
-    local onChar = character and frame:GetScript('OnChar')
-    if onChar then onChar(frame, character) end
+    if not ExecuteFrameScript then return end
+    ExecuteFrameScript(frame, 'OnTextChanged', true)
+    if character then ExecuteFrameScript(frame, 'OnChar', character) end
 end
 
 function Input:CaptureDraft()
@@ -36,11 +40,11 @@ end
 function Input:RestoreDraft(draft)
     local frame = self:GetEditBox()
     if not frame or not draft then return end
-    set(frame, 'SetChatType', 'chatType', draft.chatType)
-    set(frame, 'SetTellTarget', 'tellTarget', draft.target)
-    set(frame, 'SetChannelTarget', 'channelTarget', draft.channel)
-    frame.languageID = draft.language
-    frame.language = draft.languageName
+    self:SelectDestination(draft)
+    -- Even assigning the same value from addon Lua taints the field. Native
+    -- SendText reads languageID immediately before its protected send call.
+    if frame.languageID ~= draft.language then frame.languageID = draft.language end
+    if frame.language ~= draft.languageName then frame.language = draft.languageName end
     frame:SetText(draft.text or '')
     frame:SetCursorPosition(math.min(draft.cursor or 0, #(draft.text or '')))
     self:UpdateDestinationHeader()
@@ -65,8 +69,7 @@ end
 function Input:InsertSpace()
     local frame = self:GetEditBox()
     if not frame then return end
-    local handler = frame:GetScript('OnSpacePressed')
-    if handler then handler(frame) end
+    if ExecuteFrameScript then ExecuteFrameScript(frame, 'OnSpacePressed') end
     frame:Insert(' ')
     changedByController(frame)
 end
@@ -219,30 +222,34 @@ function Input:DestinationAvailable(draft)
 end
 
 function Input:SendPhrase(phrase, destination)
-    local text = phrase:gsub('|', '||')
-    if ChatFrameUtil and ChatFrameUtil.SubstituteChatMessageBeforeSend then
-        text = ChatFrameUtil.SubstituteChatMessageBeforeSend(text)
-    end
-    local kind = destination.chatType
-    local ok, result
-    -- Match the native chat box's separate Battle.net whisper path.
-    if kind == 'BN_WHISPER' then
-        local send = C_BattleNet and C_BattleNet.SendWhisper or BNSendWhisper
-        local accountID = BNet_GetBNetIDAccount and BNet_GetBNetIDAccount(destination.target)
-        if not send or not accountID then return false end
-        ok, result = pcall(send, accountID, text)
-    else
-        local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-        if not send then return false end
-        local target = kind == 'CHANNEL' and destination.channel or (kind == 'WHISPER' and destination.target or nil)
-        ok, result = pcall(send, text, kind, destination.language, target)
-    end
-    return ok and result ~= false
+    return self:SubmitPhrase(phrase, destination)
 end
 
 function Input:SelectDestination(destination)
     local frame = self:GetEditBox()
     if not frame then return end
+    local kind = destination.chatType
+    local current = get(frame, 'GetChatType', 'chatType')
+    local matches = current == kind
+    if kind == 'WHISPER' or kind == 'BN_WHISPER' then
+        matches = matches and get(frame, 'GetTellTarget', 'tellTarget') == destination.target
+    elseif kind == 'CHANNEL' then
+        matches = matches and get(frame, 'GetChannelTarget', 'channelTarget') == destination.channel
+    end
+    if matches then return end
+
+    -- Let Blizzard's parser own its chatType/channelTarget attributes when
+    -- selecting a normal chat channel, just as it does for physical typing.
+    local command = kind == 'CHANNEL' and destination.channel and ('/' .. tostring(destination.channel))
+        or (kind ~= 'WHISPER' and kind ~= 'BN_WHISPER' and _G['SLASH_' .. kind .. '1'])
+    if command and ExecuteFrameScript then
+        local text, cursor = frame:GetText(), frame:GetCursorPosition()
+        frame:SetText(command .. ' ')
+        ExecuteFrameScript(frame, 'OnSpacePressed')
+        frame:SetText(text)
+        frame:SetCursorPosition(cursor)
+        return
+    end
     set(frame, 'SetChatType', 'chatType', destination.chatType)
     set(frame, 'SetTellTarget', 'tellTarget', destination.target)
     set(frame, 'SetChannelTarget', 'channelTarget', destination.channel)

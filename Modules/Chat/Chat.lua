@@ -135,7 +135,6 @@ end
 
 function chat:OnPlayerEnteringWorld()
     self:CloseComposer()
-    self:ClearSession()
     if db().enabled then self:SuppressBlizzard() end
 end
 

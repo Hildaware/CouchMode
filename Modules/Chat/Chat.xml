@@ -16,6 +16,7 @@
     <Include file='ChatFeedBackground.lua'/>
     <Include file='ChatFeedWidgets.lua'/>
     <Include file='ChatFeed.lua'/>
+    <Include file='ChatFeedAnchored.lua'/>
     <Include file='ChatInput.lua'/>
     <Include file='ChatInputEditing.lua'/>
     <Include file='Chat.lua'/>

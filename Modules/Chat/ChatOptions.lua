@@ -36,6 +36,7 @@ function chat:GetDefaults()
             growthDirection = 'bottom',
             maxLiveMessages = 6,
             historyHeight = chat.DEFAULT_HISTORY_HEIGHT,
+            historyLimit = 1000,
             scale = 1,
             activeOpacity = 1,
             backgroundOpacity = 0,
@@ -207,6 +208,16 @@ function chat:BuildArgs()
                     order = 8,
                     get = function() return db().specEnrichment end,
                     set = function(_, v) db().specEnrichment = v end,
+                },
+                historyLimit = {
+                    name = 'History Message Limit',
+                    desc = 'Maximum messages retained during this login, including queued messages. History survives zoning and clears on logout or reload. Older messages are removed in batches as the limit is reached.',
+                    type = 'range', min = 100, max = 5000, step = 100, order = 9,
+                    get = function() return db().historyLimit or 1000 end,
+                    set = function(_, v)
+                        db().historyLimit = v
+                        chat:TrimSession()
+                    end,
                 },
                 clear = {
                     name = 'Clear History', desc = 'Clear the current login\'s message history.',

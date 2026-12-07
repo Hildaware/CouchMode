@@ -22,6 +22,13 @@ local composerSaved = nil
 local composerSendHooked = false
 local composerSubmitted = false
 local composerInputShown = nil
+local composerEnterCallback = nil
+local composerEnterHooked = false
+local composerBlocked = false
+local composerAttempting = false
+local composerPendingDraft = nil
+local submissionEvents = nil
+local phraseSubmitting = false
 
 --#region ── Helpers ───────────────────────────────────────────────────────────
 
@@ -125,7 +132,7 @@ function Input:Attach(parent, anchor)
     installFocusBorderHook(frame)
     if not composerSendHooked then
         local function submitted()
-            if composerSaved then composerSubmitted = true end
+            if (composerSaved or phraseSubmitting) and not composerBlocked then composerSubmitted = true end
         end
         if type(frame.SendText) == 'function' then
             hooksecurefunc(frame, 'SendText', submitted)
@@ -136,6 +143,33 @@ function Input:Attach(parent, anchor)
             end)
             composerSendHooked = true
         end
+    end
+    if not composerEnterHooked then
+        composerEnterHooked = true
+        -- Observe completion without replacing the native script. In particular,
+        -- ExecuteFrameScript must dispatch Blizzard's handler, not a Lua wrapper.
+        frame:HookScript('OnEnterPressed', function()
+            if composerSaved and not phraseSubmitting and composerEnterCallback then composerEnterCallback() end
+        end)
+        if frame.OnPreSendText then
+            hooksecurefunc(frame, 'OnPreSendText', function()
+                if composerSaved or phraseSubmitting then
+                    composerPendingDraft = Input:CaptureDraft()
+                    composerAttempting = true
+                end
+            end)
+        end
+        submissionEvents = CreateFrame('Frame')
+        addon.Utils.RegisterEventIfValid(submissionEvents, 'ADDON_ACTION_BLOCKED')
+        addon.Utils.RegisterEventIfValid(submissionEvents, 'ADDON_ACTION_FORBIDDEN')
+        submissionEvents:SetScript('OnEvent', function(_, _, source)
+            -- These events are synchronous. A protected-action block need not
+            -- throw a Lua error, and SendText's post-hook still runs afterwards.
+            if (composerSaved or phraseSubmitting) and composerAttempting and source == addonName then
+                composerBlocked = true
+                composerSubmitted = false
+            end
+        end)
     end
 
     frame:SetParent(anchor or parent)
@@ -229,9 +263,10 @@ function Input:BeginComposer(anchor, onEnter, onEscape)
     if composerSaved or not editBox then return false end
     local frame = editBox
     composerSaved = captureState(frame)
+    composerEnterCallback = onEnter
+    self:ResetSubmission()
     composerInputShown = nil
     composerSaved.hidekeyboard = frame:GetAttribute('hidekeyboard')
-    composerSaved.enter = frame:GetScript('OnEnterPressed')
     composerSaved.escape = frame:GetScript('OnEscapePressed')
     frame:SetAttribute('hidekeyboard', true)
     -- Its observer only reacts when the focused frame changes. Explicitly
@@ -247,7 +282,6 @@ function Input:BeginComposer(anchor, onEnter, onEscape)
     frame:SetFrameStrata(anchor:GetFrameStrata())
     frame:SetFrameLevel(anchor:GetFrameLevel() + 1)
     frame:EnableMouse(true)
-    frame:SetScript('OnEnterPressed', onEnter)
     frame:SetScript('OnEscapePressed', onEscape)
     return true
 end
@@ -263,24 +297,56 @@ function Input:SetComposerInputShown(shown)
     self:RestoreDraft(draft)
 end
 
-function Input:GetNativeEnterHandler()
-    return composerSaved and composerSaved.enter
+function Input:ExecuteNativeEnter()
+    if not composerSaved or not editBox or not ExecuteFrameScript then return false, 'Native chat input is unavailable.' end
+    composerAttempting = true
+    ExecuteFrameScript(editBox, 'OnEnterPressed')
+    return true
 end
 
 function Input:ResetSubmission()
     composerSubmitted = false
+    composerBlocked = false
+    composerAttempting = false
+    composerPendingDraft = nil
 end
 
 function Input:DidSubmit()
-    return composerSubmitted, composerSendHooked
+    return composerSubmitted and not composerBlocked, composerSendHooked, composerBlocked
+end
+
+function Input:GetPendingSubmissionDraft()
+    return composerPendingDraft
+end
+
+-- Quick replies and emote commands use the same engine-dispatched native send
+-- as typed messages. Keep the current composition independent of this action.
+function Input:SubmitPhrase(phrase, destination)
+    local frame = self:GetEditBox()
+    if not frame or not ExecuteFrameScript then return false end
+    local draft = self:CaptureDraft()
+    self:ResetSubmission()
+    phraseSubmitting = true
+    composerAttempting = true
+    self:RestoreDraft({ text = phrase:gsub('|', '||'), chatType = destination.chatType,
+        target = destination.target, channel = destination.channel,
+        language = destination.language, languageName = destination.languageName })
+    ExecuteFrameScript(frame, 'OnEnterPressed')
+    local submitted, tracked, blocked = self:DidSubmit()
+    local sent = not blocked and (tracked and submitted or (not tracked and frame:GetText() == ''))
+    phraseSubmitting = false
+    self:ResetSubmission()
+    self:RestoreDraft(draft)
+    return sent, blocked and 'Blizzard blocked this chat action. Your draft has been kept.' or nil
 end
 
 function Input:EndComposer()
     if not composerSaved or not editBox then return end
     local frame, state = editBox, composerSaved
     composerSaved = nil
+    composerEnterCallback = nil
+    self:ResetSubmission()
     composerInputShown = nil
-    frame:SetScript('OnEnterPressed', state.enter)
     frame:SetScript('OnEscapePressed', state.escape)
     frame:SetAttribute('hidekeyboard', state.hidekeyboard)
     restoreState(frame, state)

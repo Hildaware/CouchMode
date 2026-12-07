@@ -181,6 +181,11 @@ local function historyLinePosition(chatModule)
 end
 
 function chat:ScrollHistorySelectionIntoView(direction)
+    if self.historyFeed.anchoredLayout then
+        local selected = self.historySelection
+        if selected then self.historyFeed:RevealAnchoredMessage(selected.group, selected.message) end
+        return
+    end
     local top, bottom, viewTop, viewBottom = historyLinePosition(self)
     if not top then return end
     local padding = 10
@@ -317,9 +322,14 @@ function chat:HistoryRefreshLastGroup(group, followBottom)
 end
 
 function chat:RebuildHistoryView(groups)
-    if not self:IsHistoryModeOpen() then return end
+    if not self:IsHistoryModeOpen() then
+        -- A hidden feed must not retain records pruned from the session.
+        if self.historyFeed then self:ClearHistoryView() end
+        return
+    end
     local previous = self.historySelection and self.historySelection.value
     local offset = self.historyFeed:GetScrollOffset()
+    local anchor = self.historyFeed:GetScrollAnchor()
     local followBottom = self.historyFeed:IsAtBottom()
     self:ClearHistoryHighlight()
     self.historyFeed:SetFonts(self:FontMetrics(FONT_SCALE))
@@ -334,9 +344,14 @@ function chat:RebuildHistoryView(groups)
         end
     end
     if found then self:SetHistorySelection(found[1], found[2])
-    else self:SelectNewestHistoryMessage() end
+    else
+        self:CloseHistoryActions()
+        self:SelectNewestHistoryMessage()
+    end
     if followBottom then self.historyFeed:ScrollToBottom(true)
-    else self.historyFeed:RestoreScrollOffset(offset) end
+    elseif not anchor or not self.historyFeed:RestoreScrollAnchor(anchor) then
+        self.historyFeed:RestoreScrollOffset(offset)
+    end
     self:RefreshHistoryEmptyState()
     self:UpdateHistoryScrollBar()
 end

@@ -32,6 +32,7 @@ local RIGHT_FADE_SPACE = 32 -- leave room inside the viewport for the longer rig
 local ICON_BORDER_ATLAS = 'spellbook-item-iconframe'
 
 M.PADDING       = PADDING
+M.RIGHT_FADE_SPACE = RIGHT_FADE_SPACE
 
 --#endregion
 
@@ -247,6 +248,11 @@ function M.ResetGroup(g)
     g._lineWidths = nil
     g._lineTexts = nil
     g._metrics = nil
+    g._anchoredText = nil
+    g._bodyTop = nil
+    g._lineGap = nil
+    g._messageLeft = nil
+    g._lastDisplayedMessage = nil
     g._feedY = nil
     g._firstDisplayedMessage = nil
     g.groupData = nil
@@ -357,30 +363,20 @@ local function headerHeight(fs, fontSize)
     return math.max(height or 0, fontSize)
 end
 
-local function measureProtectedLine(fs, size)
-    local height = fs:GetStringHeight()
-    if isSecret(height) or type(height) ~= 'number' or height <= 0 then
-        -- The client can render protected text, but may withhold its dimensions.
-        -- Use a one-line preview. The message menu can display the full text.
-        height = math.max(fs:GetLineHeight(), size)
-        fs:SetMaxLines(1)
-        fs:SetHeight(height)
-        fs._preview = true
-    end
-    return height
-end
-
 --- Renders one group widget and returns its height.
 ---@param feed table  the owning ChatFeed (supplies width, fonts and history mode)
 ---@param g Frame
 ---@param group ChatGroup
 ---@param animate boolean?  reveal text character-by-character (new messages)
 ---@param firstMessage number? first message displayed from this group
+---@param lastMessage number? last message displayed while browsing anchored rows
 ---@return number height
-function M.RenderGroup(feed, g, group, animate, firstMessage)
+function M.RenderGroup(feed, g, group, animate, firstMessage, lastMessage)
     local chat = addon.Chat
     local first = group.messages[1]
     g.groupData = group
+    -- Release bounds derived from last render's text before reanchoring it.
+    g:ClearAllPoints()
 
     local top = 0
     local compactMode = feed.compactMode == true
@@ -503,7 +499,12 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
     local available = math.max(feed.width - PADDING * 2 - RIGHT_FADE_SPACE - messageLeft, 40)
     local msgFace, msgSize = feed.fonts.msg.face, feed.fonts.msg.size
     local messages = group.messages
-    local messageCount = #messages
+    local messageCount = math.min(lastMessage or #messages, #messages)
+    g._lastDisplayedMessage = messageCount
+    -- Anchor layout also covers public messages neighboring protected rows:
+    -- their positions can inherit secret geometry through the anchor chain.
+    g._anchoredText = first.protected == true or feed.anchoredLayout == true
+    g._messageLeft = messageLeft
     g._lineHeights = g._lineHeights or {}
     g._lineOffsets = g._lineOffsets or {}
     g._lineWidths = g._lineWidths or {}
@@ -512,18 +513,16 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         local msg = messages[i]
         local fs = acquireLine(g, i)
         chat:StyleLine(fs, msg, i == 1 and showsIdentity)
-        if fs._preview then
-            fs:SetMaxLines(0)
-            fs:SetHeight(0)
-            fs._preview = nil
-        end
+        fs:SetMaxLines(0)
+        fs:SetHeight(0)
+        fs:SetNonSpaceWrap(g._anchoredText)
         applyLineWidth(fs, available)
         if msg.protected then
             applyLineFont(fs, msgFace, msgSize)
             chat:SetTextPlain(fs, msg.text)
             fs._revealedText = nil
             g._lineTexts[i] = nil
-            g._lineHeights[i] = measureProtectedLine(fs, msgSize)
+            g._lineHeights[i] = 0 -- No numeric geometry for protected text.
             g._lineWidths[i] = textWidth(fs, available)
         else
             local text, face = chat:LanguagePresentation(msg, i, msgFace, msgSize)
@@ -531,7 +530,9 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
             applyLineFont(fs, face, msgSize)
             chat:SetTextPlain(fs, text)
             local height
-            if showsIdentity then
+            if g._anchoredText then
+                height = 0
+            elseif showsIdentity then
                 height = fs:GetHeight()
             else
                 height = fs:GetStringHeight()
@@ -576,7 +577,11 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
             applyText(fs, g._lineTexts[i], animate ~= false)
         end
         fs:ClearAllPoints()
-        fs:SetPoint('TOPLEFT', g, 'TOPLEFT', messageLeft, -y)
+        if g._anchoredText and i > firstMessage then
+            fs:SetPoint('TOPLEFT', g.lines[i - 1], 'BOTTOMLEFT', 0, -lineGap)
+        else
+            fs:SetPoint('TOPLEFT', g, 'TOPLEFT', messageLeft, -y)
+        end
         g._lineOffsets[i] = y
         fs:Show()
         y = y + g._lineHeights[i] + lineGap
@@ -592,8 +597,16 @@ function M.RenderGroup(feed, g, group, animate, firstMessage)
         end
     end
     local height = heights[firstMessage]
-    g:SetHeight(height)
-    g.background:SetShape(headerRight, headerBottom, bodyTop, bodyRight, height, hasIcon)
+    -- The feed installs the group's final anchors after rendering its text.
+    if g._anchoredText then
+        g:SetHeight(0)
+        g._bodyTop = bodyTop
+        g._lineGap = lineGap
+        g.background:SetAnchoredShape()
+    else
+        g:SetHeight(height)
+        g.background:SetShape(headerRight, headerBottom, bodyTop, bodyRight, height, hasIcon)
+    end
     return height
 end
 

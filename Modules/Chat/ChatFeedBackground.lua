@@ -61,6 +61,7 @@ local function drawBand(texture, parent, top, bottom, leftTop, rightTop, leftBot
 end
 
 function proto:SetShape(headerRight, headerBottom, bodyTop, bodyRight, bottom, hasIcon)
+    self.anchored = nil
     local previous = self.shape
     if previous and previous[1] == headerRight and previous[2] == headerBottom
         and previous[3] == bodyTop and previous[4] == bodyRight
@@ -110,6 +111,29 @@ function proto:SetShape(headerRight, headerBottom, bodyTop, bodyRight, bottom, h
             end
         end
         for j = used + 1, #layer do layer[j]:Hide() end
+    end
+end
+
+-- Consistent-width treatment for protected text. The renderer stretches these
+-- bands between the group's anchors without exposing its height to Lua.
+function proto:SetAnchoredShape()
+    if self.anchored then return end
+    self.shape = nil
+    self.anchored = true
+    for i, layer in ipairs(self.layers) do
+        local progress = (i - 1) / (LAYERS - 1)
+        local outset = 8 * (1 - progress)
+        local right = 24 * (1 - progress)
+        local texture = acquireBand(self, i, 1)
+        texture:ClearAllPoints()
+        texture:SetPoint('TOPLEFT', self.parent, 'TOPLEFT', -PAD - outset, PAD + outset)
+        texture:SetPoint('BOTTOMRIGHT', self.parent, 'BOTTOMRIGHT', right, -PAD - outset)
+        texture:SetVertexOffset(UPPER_LEFT_VERTEX, 0, 0)
+        texture:SetVertexOffset(LOWER_LEFT_VERTEX, 0, 0)
+        texture:SetVertexOffset(UPPER_RIGHT_VERTEX, 0, 0)
+        texture:SetVertexOffset(LOWER_RIGHT_VERTEX, 0, 0)
+        texture:Show()
+        for j = 2, #layer do layer[j]:Hide() end
     end
 end
 

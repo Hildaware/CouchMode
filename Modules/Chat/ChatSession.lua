@@ -55,8 +55,8 @@ local function generalChannelEnabled(frame, msg)
     local zoneID = msg.zoneChannelID
     -- Channel notices without channel metadata cannot be matched to a setting.
     if not base and not zoneID then return true end
-    if not msg.protected and msg.event == 'CHAT_MSG_CHANNEL_NOTICE_USER'
-        and Sources.isSafe(msg.text) and msg.text == 'INVITE' then
+    if msg.event == 'CHAT_MSG_CHANNEL_NOTICE_USER'
+        and msg.noticeType == 'INVITE' then
         return true
     end
 
@@ -168,6 +168,29 @@ function chat:ClearSession()
     end
 end
 
+--- Bound accepted history and pending presentation together. Leave a little
+--- headroom when pruning so busy chat doesn't rebuild both feeds on every
+--- message. Remove oldest presented records before any pending records.
+function chat:TrimSession()
+    local limit = math.max(100, math.min(5000, math.floor(db().historyLimit or 1000)))
+    local pending = math.max(0, self.messageQueueTail - self.messageQueueHead + 1)
+    local total = #self.session + pending
+    if total <= limit then return end
+
+    local remove = math.max(total - limit, math.floor(limit * 0.1))
+    local count = #self.session
+    local presented = math.min(remove, count)
+    if presented > 0 then
+        for i = 1, count - presented do self.session[i] = self.session[i + presented] end
+        for i = count - presented + 1, count do self.session[i] = nil end
+    end
+    for _ = 1, remove - presented do
+        self.messageQueue[self.messageQueueHead] = nil
+        self.messageQueueHead = self.messageQueueHead + 1
+    end
+    if presented > 0 then self:Recompute() end
+end
+
 ---@return boolean
 function chat:HasQueuedMessages()
     return self.messageQueueHead <= self.messageQueueTail
@@ -262,9 +285,10 @@ function chat:ChatMessage(msg)
     local wasEmpty = not self:HasQueuedMessages()
     self.messageQueueTail = self.messageQueueTail + 1
     self.messageQueue[self.messageQueueTail] = msg
+    self:TrimSession()
 
     -- Show the first message immediately; only subsequent messages in a burst
-    -- are paced. No queue-size limit or eviction is applied.
+    -- are paced. The retention cap can discard the oldest records in a backlog.
     if wasEmpty and not self.messageQueueScheduled then
         self:ProcessNextQueuedMessage()
     end
@@ -308,6 +332,7 @@ function chat:Recompute()
     local preserveBrowse = self.feed and self.feed:IsBrowsingHistory()
     local previousOffset = preserveBrowse and self.feed:GetScrollOffset() or 0
     local previousContentHeight = preserveBrowse and self.feed:GetContentHeight() or 0
+    local previousAnchor = preserveBrowse and self.feed:GetScrollAnchor()
     local filtered = {}
     for i = 1, #self.session do
         local msg = self.session[i]
@@ -330,8 +355,10 @@ function chat:Recompute()
         )
         self:ApplyLayout()
         if preserveBrowse then
-            local removedHeight = math.max(previousContentHeight - self.feed:GetContentHeight(), 0)
-            self.feed:RestoreScrollOffset(math.max(previousOffset - removedHeight, 0))
+            if not previousAnchor or not self.feed:RestoreScrollAnchor(previousAnchor) then
+                local removedHeight = math.max(previousContentHeight - self.feed:GetContentHeight(), 0)
+                self.feed:RestoreScrollOffset(math.max(previousOffset - removedHeight, 0))
+            end
         else
             self.feed:ScrollToBottom()
         end

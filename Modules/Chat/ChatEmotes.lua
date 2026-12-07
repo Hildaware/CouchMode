@@ -336,25 +336,21 @@ function chat:PerformComposerEmoteToken(token)
         return false, 'Unable to roll right now.'
     end
 
+    local command = nativeEmoteCommand(token)
+    local destination = Input:CaptureDraft()
+    if not command or not destination then return false, 'This emote cannot be performed right now.' end
+
+    -- Execute immediately through the same native dispatch as a quick reply.
+    -- Never leave a slash command in the user's draft for a second submit.
     performingComposerEmote = true
-    local success = addon.Utils.TryPerformEmote(token)
+    local success, reason = Input:SubmitPhrase('/' .. command, destination)
     performingComposerEmote = false
     if success then
         db().composerEmoteHistory = recentEmotes(token)
         return true
     end
 
-    local command = nativeEmoteCommand(token)
-    local editBox = Input:GetEditBox()
-    if not command or not editBox then return false, 'This emote cannot be performed right now.' end
-
-    -- Hand restricted emotes to Blizzard's normal chat submit action.
-    self:CloseComposer()
-    self:FocusInput()
-    local text = '/' .. command
-    editBox:SetText(text)
-    editBox:SetCursorPosition(#text)
-    return false
+    return false, reason or 'Unable to perform this emote.'
 end
 
 function chat:PerformComposerEmote()

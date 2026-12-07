@@ -177,8 +177,9 @@ function chat:SendComposerReply(phrase)
     local errorText
     if not destination or not Input:DestinationAvailable(destination) then
         errorText = 'This destination is unavailable. Choose a channel before sending.'
-    elseif not Input:SendPhrase(phrase, destination) then
-        errorText = 'Unable to send the quick reply.'
+    else
+        local sent, reason = Input:SendPhrase(phrase, destination)
+        if not sent then errorText = reason or 'Unable to send the quick reply.' end
     end
     if errorText then
         if inComposer then self:SetComposerStatus(errorText)
