@@ -12,6 +12,13 @@ local isSecret = addon.Utils.IsSecretValue
 
 local DIMMED_SCALE = 0.6
 local FRIENDLY_NAME_ONLY_CVAR = "nameplateShowOnlyNameForFriendlyPlayerUnits"
+local NATIVE_NAME_FONTS = {
+    "SystemFont_NamePlate",
+    "SystemFont_NamePlate_Outlined",
+    "SystemFont_NamePlateFixed",
+    "SystemFont_LargeNamePlate",
+    "SystemFont_LargeNamePlateFixed",
+}
 
 local THREAT_COLOR_WARNING = { 0.9, 0.15, 0.15 }
 local THREAT_COLOR_TRANSITION = { 1.0, 0.65, 0.2 }
@@ -37,6 +44,9 @@ local friendlyStyleCVars = {
 }
 local savedFriendlyCVars
 local savedFriendlyStyleCVars
+local useNativeNameFont = false
+local savedNativeNameFonts = {}
+local nativeNameFontTimer
 local visibilityEvents = {
     "UNIT_FLAGS",
     "UNIT_PHASE",
@@ -243,7 +253,43 @@ local function applyFrameShadow(f, enabled)
     if f.cc and f.cc.timer then setShadow(f.cc.timer, enabled) end
 end
 
+local function applyNativeNameFont()
+    if not useNativeNameFont then
+        for fontObject, saved in pairs(savedNativeNameFonts) do
+            fontObject:SetFont(saved.path, saved.size, saved.flags)
+        end
+        wipe(savedNativeNameFonts)
+        return
+    end
+
+    -- Forbidden dungeon plates cannot be styled individually. Blizzard assigns
+    -- these shared fonts in NamePlateUnitFrameMixin:ApplyFrameOptions instead.
+    -- Keep the native height: the driver controls text height and plate geometry.
+    local path, _, flags = nameplates.currentFont()
+    for _, fontName in ipairs(NATIVE_NAME_FONTS) do
+        local fontObject = _G[fontName]
+        if fontObject then
+            if not savedNativeNameFonts[fontObject] then
+                local originalPath, size, originalFlags = fontObject:GetFont()
+                savedNativeNameFonts[fontObject] = { path = originalPath, size = size, flags = originalFlags }
+            end
+            fontObject:SetFont(path, savedNativeNameFonts[fontObject].size, flags)
+        end
+    end
+end
+
+local function scheduleNativeNameFont()
+    if not useNativeNameFont or nativeNameFontTimer then return end
+    -- Native size/style updates can finish on a later UI tick (also handled by
+    -- Plater's Blizzard font override). Reapply without accessing forbidden plates.
+    nativeNameFontTimer = C_Timer.NewTimer(0.1, function()
+        nativeNameFontTimer = nil
+        if nameplates:IsEnabled() and useNativeNameFont then applyNativeNameFont() end
+    end)
+end
+
 local function applyFontToAll()
+    applyNativeNameFont()
     local shadow = addon.db.profile.nameplates.shadowEnabled
     for _, f in pairs(active) do
         f.name:SetFont(nameplates.currentFont())
@@ -485,6 +531,12 @@ local function restoreCVars(values)
 end
 
 local function restoreFriendlyVisibility()
+    if nativeNameFontTimer then
+        nativeNameFontTimer:Cancel()
+        nativeNameFontTimer = nil
+    end
+    useNativeNameFont = false
+    applyNativeNameFont()
     restoreCVars(savedFriendlyStyleCVars)
     restoreCVars(savedFriendlyCVars)
     savedFriendlyStyleCVars = nil
@@ -495,6 +547,8 @@ local function applyFriendlyVisibility()
     local inInstance, instanceType = IsInInstance()
     -- Accessible plates use our layout. This setting covers friendly plates we cannot replace.
     local useNameOnlyFallback = inInstance and (instanceType == "pvp" or instanceType == "party")
+    useNativeNameFont = useNameOnlyFallback
+    applyNativeNameFont()
     if useNameOnlyFallback then
         savedFriendlyStyleCVars = savedFriendlyStyleCVars or saveCVars(friendlyStyleCVars)
         for name in pairs(savedFriendlyStyleCVars) do SetCVar(name, 1) end
@@ -532,10 +586,19 @@ function nameplates:OnEnable()
         self._nativePlateHookInstalled = true
         hooksecurefunc(NamePlateDriverFrame, "OnNamePlateAdded", function(_, unitToken)
             if not nameplates:IsEnabled() then return end
+            applyNativeNameFont()
             pendingAdds[unitToken] = nil
             local np = C_NamePlate.GetNamePlateForUnit(unitToken)
             if np then showPlate(unitToken, np) end
         end)
+    end
+    if not self._nativeFontHooksInstalled and NamePlateDriverFrame then
+        self._nativeFontHooksInstalled = true
+        for _, method in ipairs({ "UpdateNamePlateOptions", "UpdateNamePlateSize" }) do
+            if type(NamePlateDriverFrame[method]) == "function" then
+                hooksecurefunc(NamePlateDriverFrame, method, scheduleNativeNameFont)
+            end
+        end
     end
     if not nameplates._trpCallbackRegistered then
         nameplates._trpCallbackRegistered = true

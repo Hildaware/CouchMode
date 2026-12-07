@@ -175,14 +175,20 @@ function nameplates.applyName(f, unit, plateType)
     end
 
     -- A display name can be usable even when title and identity lookups are restricted.
-    if isSecret(nameStr) or isInstancedPlayer(unit) then
+    local pvpName = UnitIsPlayer(unit) and UnitPVPName(unit)
+    if isSecret(nameStr) or isSecret(pvpName) then
         local color = UnitIsPlayer(unit) and nameplates.getPlayerClassColor(unit)
         if color then
             f.name:SetVertexColor(color.r, color.g, color.b)
         else
             f.name:SetVertexColor(UnitSelectionColor(unit))
         end
-        setNameText(f.name, nameStr, surname)
+        -- The widget can display a restricted title/name without Lua parsing it.
+        if isSecret(pvpName) or (type(pvpName) == "string" and pvpName ~= "") then
+            setNameText(f.name, pvpName)
+        else
+            setNameText(f.name, nameStr, surname)
+        end
         return
     end
 
@@ -215,10 +221,10 @@ function nameplates.applyName(f, unit, plateType)
 end
 
 local function getSubtitle(unitToken)
-    if nameplates.isInInstance() then return nil, false end
     if UnitIsPlayer(unitToken) then
         return GetGuildInfo(unitToken), true
     end
+    if nameplates.isInInstance() then return nil, false end
 
     local guid = UnitGUID(unitToken)
     if isSecret(guid) then guid = nil end
@@ -254,7 +260,7 @@ end
 
 function nameplates.applyGuild(f, unitToken)
     local showName = nameplates.shouldShowName(unitToken)
-    if not showName or isInstancedPlayer(unitToken) then
+    if not showName then
         f.guild:Hide()
         return
     end
@@ -269,14 +275,15 @@ function nameplates.applyGuild(f, unitToken)
         subtitle = getSubtitle(unitToken)
     end
 
-    if subtitle then
+    if isSecret(subtitle) or (type(subtitle) == "string" and subtitle ~= "") then
         local gc = ChatTypeInfo["GUILD"]
-        if isGuild and addon.Utils.IsUnitInPlayerGuild(unitToken) then
+        local ownGuild = isGuild and addon.Utils.IsUnitInPlayerGuild(unitToken)
+        if not isSecret(ownGuild) and ownGuild then
             f.guild:SetVertexColor(1, 0.82, 0)
         else
             f.guild:SetVertexColor(gc.r, gc.g, gc.b)
         end
-        f.guild:SetText(subtitle)
+        setNameText(f.guild, subtitle)
         f.guild:Show()
     else
         f.guild:Hide()

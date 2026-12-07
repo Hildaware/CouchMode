@@ -16,9 +16,9 @@ local function getPlayer(unit)
     if not isAvailable() then return nil end
     if not UnitIsPlayer(unit) then return nil end
     local guid = UnitGUID(unit)
-    if not guid then return nil end
     -- GUIDs are secret strings in instances; CreateFromGUID would get garbage data.
     if addon.Utils.IsSecretValue(guid) then return nil end
+    if not guid then return nil end
     local ok, player = pcall(AddOn_TotalRP3.Player.CreateFromGUID, guid)
     if not ok or not player then return nil end
     return player

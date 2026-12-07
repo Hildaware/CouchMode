@@ -165,7 +165,7 @@ local function release(f)
     f.mark:Hide()
     f.elite:Hide()
     f.roleIcon:Hide()
-    f.guild:SetText("")
+    if f.guild.ClearText then f.guild:ClearText() else f.guild:SetText("") end
     f.guild:Hide()
     f.bar:Hide()
     f.bar.absorb:SetValue(0)
