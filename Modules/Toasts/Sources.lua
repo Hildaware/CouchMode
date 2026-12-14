@@ -676,11 +676,17 @@ function M.EnrichItem(entry, options)
     if type(getInfo) == 'function' then
         local ok, name, link, quality = pcall(getInfo, itemID)
         if ok then
-            if M.isSafe(name) and type(name) == 'string' and name ~= '' and name ~= entry.name then
+            -- The loot link's display name and hyperlink carry random
+            -- suffixes ("Willow Bracers of the Beast") that
+            -- GetItemInfo(itemID) drops, so only fill gaps from it.
+            local hasName = M.isSafe(entry.name) and type(entry.name) == 'string'
+                and entry.name ~= '' and entry.name:find('|h', 1, true) == nil
+            if not hasName and M.isSafe(name) and type(name) == 'string' and name ~= '' and name ~= entry.name then
                 entry.name = name
                 changed = true
             end
-            if M.isSafe(link) and type(link) == 'string' and link ~= '' and link ~= entry.hyperlink then
+            local hasLink = M.isSafe(entry.hyperlink) and type(entry.hyperlink) == 'string' and entry.hyperlink ~= ''
+            if not hasLink and M.isSafe(link) and type(link) == 'string' and link ~= '' then
                 entry.hyperlink = link
                 changed = true
             end
