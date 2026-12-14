@@ -111,7 +111,10 @@ function M.CreateGroup(parent)
     -- also opt into hyperlink handling before its scripts receive them.
     if g.SetHyperlinksEnabled then pcall(g.SetHyperlinksEnabled, g, true) end
 
-    g.background = addon.ChatFeedBackground.Create(g)
+    local chatModule = addon.Chat
+    g.background = addon.ChatFeedBackground.Create(g, {
+        opacity = chatModule and chatModule:GroupBackgroundOpacity() or nil,
+    })
 
     g.lines = {}
 

@@ -71,6 +71,24 @@ function chat:FontMetrics(multiplier)
     }
 end
 
+---@return number
+function chat:GroupBackgroundOpacity()
+    return db().groupBackgroundOpacity or 0.35
+end
+
+--- Applies the configured per-message background opacity to every group
+--- widget in the live and history feeds (pooled widgets included).
+function chat:ApplyGroupBackgroundOpacity()
+    local opacity = self:GroupBackgroundOpacity()
+    for _, feed in ipairs({ self.feed, self.historyFeed }) do
+        if feed then
+            for _, g in ipairs(feed.widgets or {}) do
+                if g.background then g.background:SetOpacity(opacity) end
+            end
+        end
+    end
+end
+
 --- Applies the configured panel background, with a temporary hover minimum.
 function chat:ApplyPanelBackgroundOpacity()
     if not self.panel or not self.panel.bg then return end

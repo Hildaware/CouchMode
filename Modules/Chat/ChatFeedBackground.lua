@@ -35,6 +35,15 @@ function proto:SetAlpha(alpha)
     end
 end
 
+function proto:SetOpacity(opacity)
+    if self.opacity == opacity then return end
+    self.opacity = opacity
+    -- Force the current fade alpha to be reapplied at the new maximum.
+    local alpha = self.alpha
+    self.alpha = nil
+    self:SetAlpha(alpha or 1)
+end
+
 local function acquireBand(background, index, bandIndex)
     local layer = background.layers[index]
     local texture = layer[bandIndex]

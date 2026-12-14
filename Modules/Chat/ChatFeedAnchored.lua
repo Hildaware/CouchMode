@@ -8,8 +8,18 @@ local PADDING = Widgets.PADDING
 local STEP, GROUP_GAP = 30, 6
 
 function Feed:NeedsAnchoredLayout()
+    local history = self:IsHistoryVisible()
     for _, group in ipairs(self.groups) do
-        if group.messages[1] and group.messages[1].protected then return true end
+        local first = group.messages[1]
+        if first and first.protected then
+            if history then return true end
+            -- Live mode displays only the unfaded suffix; retained protected
+            -- groups that have faded must not keep the whole feed anchored
+            -- (full-width slab backgrounds) after their instance ends.
+            for _, msg in ipairs(group.messages) do
+                if (msg._chatFadeAlpha or 1) > 0 then return true end
+            end
+        end
     end
     return false
 end
