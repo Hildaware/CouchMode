@@ -16,15 +16,22 @@ local installedHooks = {} -- [UnitFrame] = true; hook has been installed (never 
 -- Shared with NameplatesPlate so event handlers can look up frames by unit token.
 nameplates.active = active
 
-local function lockUnitFrame(uf, owner)
-    if not uf or uf:IsForbidden() then return end
+local function lockUnitFrame(uf, owner, secure)
+    if not uf then return end
+    if secure then
+        -- Forbidden frames may only be touched from secure (untainted) code,
+        -- e.g. inside the NamePlateDriverFrame.OnNamePlateAdded hook.
+        if issecure and not issecure() then return end
+    elseif uf:IsForbidden() then
+        return
+    end
     hookedUFs[uf] = owner
     uf:SetAlpha(0)
     if installedHooks[uf] then return end
     installedHooks[uf] = true
     local locking = false
     hooksecurefunc(uf, "SetAlpha", function(frame)
-        if locking or frame:IsForbidden() or not hookedUFs[frame] then return end
+        if locking or not hookedUFs[frame] then return end
         locking = true
         frame:SetAlpha(0)
         locking = false
@@ -154,6 +161,9 @@ local function release(f)
     f.plateType = nil
     f.nativeHealth = nil
     f.nativeCast = nil
+    f.secureForbidden = nil
+    f.ufLockDecided = nil
+    f.nativeHealthFull = nil
     f.isSelected = nil
     f.showName = nil
     f:SetAlpha(1.0)

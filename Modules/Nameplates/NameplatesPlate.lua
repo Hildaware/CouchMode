@@ -12,13 +12,6 @@ local isSecret = addon.Utils.IsSecretValue
 
 local DIMMED_SCALE = 0.6
 local FRIENDLY_NAME_ONLY_CVAR = "nameplateShowOnlyNameForFriendlyPlayerUnits"
-local NATIVE_NAME_FONTS = {
-    "SystemFont_NamePlate",
-    "SystemFont_NamePlate_Outlined",
-    "SystemFont_NamePlateFixed",
-    "SystemFont_LargeNamePlate",
-    "SystemFont_LargeNamePlateFixed",
-}
 
 local THREAT_COLOR_WARNING = { 0.9, 0.15, 0.15 }
 local THREAT_COLOR_TRANSITION = { 1.0, 0.65, 0.2 }
@@ -44,9 +37,6 @@ local friendlyStyleCVars = {
 }
 local savedFriendlyCVars
 local savedFriendlyStyleCVars
-local useNativeNameFont = false
-local savedNativeNameFonts = {}
-local nativeNameFontTimer
 local visibilityEvents = {
     "UNIT_FLAGS",
     "UNIT_PHASE",
@@ -253,43 +243,7 @@ local function applyFrameShadow(f, enabled)
     if f.cc and f.cc.timer then setShadow(f.cc.timer, enabled) end
 end
 
-local function applyNativeNameFont()
-    if not useNativeNameFont then
-        for fontObject, saved in pairs(savedNativeNameFonts) do
-            fontObject:SetFont(saved.path, saved.size, saved.flags)
-        end
-        wipe(savedNativeNameFonts)
-        return
-    end
-
-    -- Forbidden dungeon plates cannot be styled individually. Blizzard assigns
-    -- these shared fonts in NamePlateUnitFrameMixin:ApplyFrameOptions instead.
-    -- Keep the native height: the driver controls text height and plate geometry.
-    local path, _, flags = nameplates.currentFont()
-    for _, fontName in ipairs(NATIVE_NAME_FONTS) do
-        local fontObject = _G[fontName]
-        if fontObject then
-            if not savedNativeNameFonts[fontObject] then
-                local originalPath, size, originalFlags = fontObject:GetFont()
-                savedNativeNameFonts[fontObject] = { path = originalPath, size = size, flags = originalFlags }
-            end
-            fontObject:SetFont(path, savedNativeNameFonts[fontObject].size, flags)
-        end
-    end
-end
-
-local function scheduleNativeNameFont()
-    if not useNativeNameFont or nativeNameFontTimer then return end
-    -- Native size/style updates can finish on a later UI tick (also handled by
-    -- Plater's Blizzard font override). Reapply without accessing forbidden plates.
-    nativeNameFontTimer = C_Timer.NewTimer(0.1, function()
-        nativeNameFontTimer = nil
-        if nameplates:IsEnabled() and useNativeNameFont then applyNativeNameFont() end
-    end)
-end
-
 local function applyFontToAll()
-    applyNativeNameFont()
     local shadow = addon.db.profile.nameplates.shadowEnabled
     for _, f in pairs(active) do
         f.name:SetFont(nameplates.currentFont())
@@ -324,13 +278,28 @@ end
 local function applyPlateVisibility(f, unitToken)
     local np = f:GetParent()
     local uf = f.unitFrame
-    if not np or np:IsForbidden() or not uf or uf:IsForbidden() or uf ~= np.UnitFrame then
+    if not np or not uf or uf ~= np.UnitFrame then
+        hidePlate(unitToken)
+        return false
+    end
+    if not f.secureForbidden and (np:IsForbidden() or uf:IsForbidden()) then
         hidePlate(unitToken)
         return false
     end
 
     updateAlpha(f, unitToken)
-    if f.nativeHealth or f.nativeCast then
+    if f.secureForbidden then
+        -- The lock decision was made during the secure install (the driver's
+        -- OnNamePlateAdded hook). From addon callbacks the forbidden UnitFrame
+        -- must not be touched again; the SetAlpha watchdog installed at lock
+        -- time maintains the state against Blizzard's own updates.
+        if not f.ufLockDecided then
+            f.ufLockDecided = true
+            if not (f.nativeHealth or f.nativeCast) then
+                nameplates.lockUnitFrame(uf, f, true)
+            end
+        end
+    elseif f.nativeHealth or f.nativeCast then
         nameplates.unlockUnitFrame(uf, f)
     else
         nameplates.lockUnitFrame(uf, f)
@@ -361,7 +330,24 @@ local function refreshBar(f, unitToken)
     local plateType = getLayoutType(unitToken)
     f.plateType = plateType
     local full = plateType == PlateType.Full
-    f.nativeHealth = full and not updateHealth(f, unitToken)
+    if f.secureForbidden and f.nativeHealthFull then
+        -- Decision frozen at secure install: flipping it would require
+        -- locking/unlocking the forbidden UnitFrame from addon code.
+        if full and not f.nativeHealth then updateHealth(f, unitToken) end
+    else
+        f.nativeHealth = full and not updateHealth(f, unitToken)
+        if full then
+            f.nativeHealthFull = true
+        elseif f.secureForbidden and not f.ufLockDecided and UnitCanAttack("player", unitToken) then
+            -- NameOnly at install, but this unit can later promote to Full and
+            -- the lock decision cannot change after install. If its health is
+            -- unreadable, freeze as a native plate (overlay hidden) now.
+            if not updateHealth(f, unitToken) then
+                f.nativeHealth = true
+                f.nativeHealthFull = true
+            end
+        end
+    end
     f.bar:SetShown(full and not f.nativeHealth)
     if f.nativeHealth then
         f.nativeCast = nil
@@ -374,7 +360,8 @@ local function refreshBar(f, unitToken)
     if full then
         nameplates.ensureCombatFrames(f)
         updateBarColor(f, unitToken)
-        f.nativeCast = nameplates.updateCast(f, unitToken)
+        local castNative = nameplates.updateCast(f, unitToken)
+        if not (f.secureForbidden and f.nativeCast ~= nil) then f.nativeCast = castNative end
         nameplates.refreshAuras(f, unitToken)
         nameplates.refreshCC(f, unitToken)
         nameplates.updatePower(f, unitToken)
@@ -402,11 +389,21 @@ end
 
 local function refreshPlate(f, unitToken)
     local np = f:GetParent()
-    if not np or np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then
+    if not np or not np.UnitFrame then
+        hidePlate(unitToken)
+        return false
+    end
+    if not f.secureForbidden and (np:IsForbidden() or np.UnitFrame:IsForbidden()) then
         hidePlate(unitToken)
         return false
     end
     if f.unitFrame ~= np.UnitFrame then
+        if f.secureForbidden then
+            -- A pooled UnitFrame swap cannot be re-locked from addon code;
+            -- release and let the next driver hook reinstall securely.
+            hidePlate(unitToken)
+            return false
+        end
         nameplates.unlockUnitFrame(f.unitFrame, f)
         f.unitFrame = np.UnitFrame
     end
@@ -426,10 +423,16 @@ local function refreshPlate(f, unitToken)
     return applyPlateVisibility(f, unitToken)
 end
 
-local function showPlate(unitToken, np)
+local function showPlate(unitToken, np, secure)
     -- The native driver acquires UnitFrame during NAME_PLATE_UNIT_ADDED.
     -- Our event handler can run before that setup has finished.
-    if np:IsForbidden() or not np.UnitFrame or np.UnitFrame:IsForbidden() then return false end
+    if not np or not np.UnitFrame then return false end
+    local forbidden = np:IsForbidden() or np.UnitFrame:IsForbidden()
+    if forbidden then
+        -- Forbidden plates (players/pets in PvP and party instances) can only
+        -- be styled from the secure driver hook, never from addon callbacks.
+        if not secure or not issecure or not issecure() then return false end
+    end
 
     local f = active[unitToken]
     if not f then
@@ -437,6 +440,13 @@ local function showPlate(unitToken, np)
         active[unitToken] = f
     elseif f.unitFrame ~= np.UnitFrame then
         nameplates.unlockUnitFrame(f.unitFrame, f)
+    end
+    if f.unitFrame ~= np.UnitFrame or f.secureForbidden ~= forbidden then
+        f.secureForbidden = forbidden
+        f.ufLockDecided = nil
+        f.nativeHealth = nil
+        f.nativeCast = nil
+        f.nativeHealthFull = nil
     end
 
     f:SetParent(np) -- inherit np's alpha so occlusion applies automatically
@@ -531,12 +541,6 @@ local function restoreCVars(values)
 end
 
 local function restoreFriendlyVisibility()
-    if nativeNameFontTimer then
-        nativeNameFontTimer:Cancel()
-        nativeNameFontTimer = nil
-    end
-    useNativeNameFont = false
-    applyNativeNameFont()
     restoreCVars(savedFriendlyStyleCVars)
     restoreCVars(savedFriendlyCVars)
     savedFriendlyStyleCVars = nil
@@ -545,10 +549,11 @@ end
 
 local function applyFriendlyVisibility()
     local inInstance, instanceType = IsInInstance()
-    -- Accessible plates use our layout. This setting covers friendly plates we cannot replace.
+    -- Friendly plates in these instances are forbidden; the secure driver hook
+    -- installs our overlay on them directly (see OnNamePlateAdded). Keep
+    -- Blizzard creating them name-only so plates that hook misses (e.g. this
+    -- module enabled mid-instance) still show a name instead of a health bar.
     local useNameOnlyFallback = inInstance and (instanceType == "pvp" or instanceType == "party")
-    useNativeNameFont = useNameOnlyFallback
-    applyNativeNameFont()
     if useNameOnlyFallback then
         savedFriendlyStyleCVars = savedFriendlyStyleCVars or saveCVars(friendlyStyleCVars)
         for name in pairs(savedFriendlyStyleCVars) do SetCVar(name, 1) end
@@ -586,19 +591,15 @@ function nameplates:OnEnable()
         self._nativePlateHookInstalled = true
         hooksecurefunc(NamePlateDriverFrame, "OnNamePlateAdded", function(_, unitToken)
             if not nameplates:IsEnabled() then return end
-            applyNativeNameFont()
             pendingAdds[unitToken] = nil
-            local np = C_NamePlate.GetNamePlateForUnit(unitToken)
-            if np then showPlate(unitToken, np) end
+            -- This hook runs in the driver's secure context, so issecure() is
+            -- true here and forbidden plates can be returned and styled.
+            -- From addon callbacks (events, timers) they cannot, which is why
+            -- install for forbidden plates happens only in this hook.
+            local secure = issecure and issecure() or false
+            local np = C_NamePlate.GetNamePlateForUnit(unitToken, secure)
+            if np then showPlate(unitToken, np, secure) end
         end)
-    end
-    if not self._nativeFontHooksInstalled and NamePlateDriverFrame then
-        self._nativeFontHooksInstalled = true
-        for _, method in ipairs({ "UpdateNamePlateOptions", "UpdateNamePlateSize" }) do
-            if type(NamePlateDriverFrame[method]) == "function" then
-                hooksecurefunc(NamePlateDriverFrame, method, scheduleNativeNameFont)
-            end
-        end
     end
     if not nameplates._trpCallbackRegistered then
         nameplates._trpCallbackRegistered = true
@@ -762,7 +763,11 @@ end
 
 function nameplates:OnUnitHealth(_, unitToken)
     local f = active[unitToken]
-    if f and f.bar:IsShown() and not updateHealth(f, unitToken) then
+    if not f or not f.bar:IsShown() then return end
+    if f.secureForbidden then
+        -- Bar fill only; the native-health decision is frozen at install.
+        updateHealth(f, unitToken)
+    elseif not updateHealth(f, unitToken) then
         f.nativeHealth = true
         f.nativeCast = nil
         f.bar:Hide()
@@ -819,7 +824,8 @@ function nameplates:OnCastStart(_, unitToken)
     local f = active[unitToken]
     if f and f.bar:IsShown() then
         local nativeCast = nameplates.updateCast(f, unitToken, true)
-        if nativeCast ~= f.nativeCast then
+        -- Securely installed plates keep the cast decision frozen at install.
+        if not f.secureForbidden and nativeCast ~= f.nativeCast then
             f.nativeCast = nativeCast
             applyPlateVisibility(f, unitToken)
         end
@@ -830,7 +836,7 @@ function nameplates:OnCastStop(_, unitToken)
     local f = active[unitToken]
     if not f or not f.cast then return end
     nameplates.hideCast(f)
-    if f.nativeCast then
+    if f.nativeCast and not f.secureForbidden then
         f.nativeCast = nil
         applyPlateVisibility(f, unitToken)
     end
